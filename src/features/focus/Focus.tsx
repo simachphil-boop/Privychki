@@ -1,0 +1,289 @@
+import { ArrowUpRight, Clock3, Focus as FocusIcon, Maximize, Minimize, Pause, Play, RotateCcw, Sparkles } from 'lucide-react'
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
+import type { Lang } from '../../store/types'
+import { FOCUS_REWARD } from '../room/catalog'
+import { FOCUS_RESET_EVENT, FOCUS_STORAGE_KEY } from './storage'
+import './focus.css'
+
+const MINUTE = 60_000
+const BREAK_MINUTES = 5
+const AWAY_BEFORE_REMINDER = 5_000
+const EXTENSION_URL = 'https://github.com/simachphil-boop/Privychki/tree/dayflow-room-focus/browser-extension'
+const modes = { quick: 10, pomodoro: 25, deep: 50 } as const
+const modeIds = Object.keys(modes) as Mode[]
+const initialFocus = (): FocusState => ({ mode: 'pomodoro', reminder: false, session: null, history: [] })
+
+type Mode = keyof typeof modes
+type Phase = 'ready' | 'running' | 'paused' | 'complete'
+type Session = { id: string; deadline: number | null; remaining: number; isBreak: boolean }
+type Completed = { id: string; minutes: number; completedAt: number }
+type FocusState = { mode: Mode; reminder: boolean; session: Session | null; history: Completed[] }
+type Notice = 'done' | 'breakDone' | 'returned' | 'unsaved' | 'fullscreenError'
+
+const words = {
+  ru: {
+    title: 'Фокус', description: 'Выбери одно дело и выдели на него время.',
+    modes: { quick: 'Быстрый старт', pomodoro: 'Помодоро', deep: 'Глубокая работа' },
+    duration: 'Длительность сессии', minute: 'мин',
+    phases: { ready: 'Готово к старту', running: 'Сессия идёт', paused: 'Пауза', complete: 'Сессия завершена' },
+    actions: { ready: 'Начать сессию', running: 'На паузу', paused: 'Продолжить', complete: 'Новая сессия' },
+    break: 'Перерыв', breakAction: 'Перерыв 5 мин', reset: 'Сбросить',
+    reminder: 'Напомнить о сессии при возврате на вкладку',
+    fullscreen: 'На весь экран', exitFullscreen: 'Выйти из полноэкранного режима',
+    today: 'Сегодня в фокусе', minutes: 'Минут работы', sessions: 'Сессий завершено',
+    reward: `+${FOCUS_REWARD} очков за завершённую рабочую сессию`,
+    extensionTitle: 'Блокировка отвлекающих сайтов',
+    extensionDescription: 'Расширение для Chrome и Edge блокирует выбранные сайты на время работы.',
+    extensionLink: 'Установка расширения',
+    notice: {
+      done: 'Сессия завершена. Время выдохнуть.',
+      breakDone: 'Перерыв завершён. Можно начинать новую сессию.',
+      returned: 'Ты вернулся. Можно продолжить выбранное дело.',
+      unsaved: 'Прогресс будет доступен до закрытия страницы.',
+      fullscreenError: 'Полноэкранный режим сейчас недоступен.',
+    },
+  },
+  en: {
+    title: 'Focus', description: 'Pick one task and set aside time for it.',
+    modes: { quick: 'Quick start', pomodoro: 'Pomodoro', deep: 'Deep work' },
+    duration: 'Session duration', minute: 'min',
+    phases: { ready: 'Ready to start', running: 'In progress', paused: 'Paused', complete: 'Session complete' },
+    actions: { ready: 'Start session', running: 'Pause', paused: 'Resume', complete: 'New session' },
+    break: 'Break', breakAction: '5 min break', reset: 'Reset',
+    reminder: 'Remind me about my session when I return to this tab',
+    fullscreen: 'Full screen', exitFullscreen: 'Exit full screen',
+    today: 'Today in focus', minutes: 'Minutes of work', sessions: 'Sessions completed',
+    reward: `+${FOCUS_REWARD} points for a completed work session`,
+    extensionTitle: 'Block distracting sites',
+    extensionDescription: 'The Chrome and Edge extension blocks sites you choose while you work.',
+    extensionLink: 'Install the extension',
+    notice: {
+      done: 'Session complete. Take a moment to breathe.',
+      breakDone: 'Break complete. You can start another session.',
+      returned: 'Welcome back. You can continue your task.',
+      unsaved: 'Progress is available until you close this page.',
+      fullscreenError: 'Full screen is currently unavailable.',
+    },
+  },
+} as const
+
+function readFocus(): FocusState | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(FOCUS_STORAGE_KEY) ?? 'null') as FocusState | null
+    return value && modeIds.includes(value.mode) && Array.isArray(value.history) ? value : null
+  } catch {
+    return null
+  }
+}
+
+function getPhase(session: Session | null): Phase {
+  if (!session) return 'ready'
+  if (session.deadline !== null) return 'running'
+  return session.remaining > 0 ? 'paused' : 'complete'
+}
+
+function getRemaining(state: FocusState, now: number): number {
+  const { session } = state
+  if (!session) return modes[state.mode] * MINUTE
+  return session.deadline === null ? session.remaining : Math.max(0, session.deadline - now)
+}
+
+function asClock(milliseconds: number): string {
+  const seconds = Math.ceil(milliseconds / 1000)
+  return [Math.floor(seconds / 60), seconds % 60].map(unit => String(unit).padStart(2, '0')).join(':')
+}
+
+export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (id: string) => void }) {
+  const t = words[lang]
+  const [state, setState] = useState<FocusState>(() => readFocus() ?? initialFocus())
+  const [now, setNow] = useState(Date.now)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const panel = useRef<HTMLElement>(null)
+  const current = useRef(state)
+  const leftAt = useRef<number | null>(null)
+  const phase = getPhase(state.session)
+  const award = useEffectEvent(onComplete)
+
+  function updateState(next: FocusState) {
+    current.current = next
+    setState(next)
+  }
+
+  function store(next: FocusState) {
+    try {
+      localStorage.setItem(FOCUS_STORAGE_KEY, JSON.stringify(next))
+    } catch {
+      setNotice('unsaved')
+    }
+    updateState(next)
+  }
+
+  useEffect(() => {
+    function tick() {
+      const time = Date.now()
+      setNow(time)
+      const active = current.current
+      const { session } = active
+      if (!session?.deadline || session.deadline > time) return
+
+      const stored = readFocus()
+      if (stored && (stored.session?.id !== session.id || stored.session.deadline === null)) {
+        updateState(stored)
+        return
+      }
+      const history = stored?.history ?? active.history
+      const completed = { ...session, deadline: null, remaining: 0 }
+      const nextHistory = session.isBreak || history.some(entry => entry.id === session.id)
+        ? history
+        : [...history, { id: session.id, minutes: modes[active.mode], completedAt: session.deadline }]
+      setNotice(session.isBreak ? 'breakDone' : 'done')
+      store({ ...active, session: completed, history: nextHistory })
+      if (!session.isBreak && nextHistory !== history) award(session.id)
+    }
+    function onReset() {
+      setNotice(null)
+      updateState(initialFocus())
+    }
+    function sync(event: StorageEvent) {
+      if (event.key !== FOCUS_STORAGE_KEY && event.key !== null) return
+      const next = readFocus()
+      if (next) updateState(next)
+      else onReset()
+    }
+    function onVisibilityChange() {
+      if (document.hidden) {
+        const session = current.current.session
+        leftAt.current = session?.deadline && !session.isBreak ? Date.now() : null
+        return
+      }
+      tick()
+      const { session, reminder } = current.current
+      if (reminder && leftAt.current !== null && Date.now() - leftAt.current >= AWAY_BEFORE_REMINDER && session?.deadline && !session.isBreak) {
+        setNotice('returned')
+      }
+      leftAt.current = null
+    }
+    function onFullscreenChange() {
+      setFullscreen(document.fullscreenElement === panel.current)
+    }
+
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    window.addEventListener('pageshow', tick)
+    window.addEventListener('storage', sync)
+    window.addEventListener(FOCUS_RESET_EVENT, onReset)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    document.addEventListener('fullscreenchange', onFullscreenChange)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('pageshow', tick)
+      window.removeEventListener('storage', sync)
+      window.removeEventListener(FOCUS_RESET_EVENT, onReset)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      document.removeEventListener('fullscreenchange', onFullscreenChange)
+    }
+  }, [])
+
+  function start(isBreak = false) {
+    const time = Date.now()
+    const duration = (isBreak ? BREAK_MINUTES : modes[state.mode]) * MINUTE
+    const id = globalThis.crypto?.randomUUID?.() ?? `focus-${time}-${Math.random()}`
+    setNow(time)
+    setNotice(null)
+    store({ ...state, session: { id, deadline: time + duration, remaining: duration, isBreak } })
+  }
+
+  function toggle() {
+    const time = Date.now()
+    const { session } = state
+    if (phase === 'running' && session && session.deadline !== null) {
+      if (session.deadline <= time) return
+      setNow(time)
+      store({ ...state, session: { ...session, deadline: null, remaining: getRemaining(state, time) } })
+    } else if (phase === 'paused' && session) {
+      setNow(time)
+      store({ ...state, session: { ...session, deadline: time + session.remaining } })
+    } else {
+      start()
+    }
+  }
+
+  function reset() {
+    setNotice(null)
+    store({ ...state, session: null })
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (fullscreen) await document.exitFullscreen()
+      else await panel.current?.requestFullscreen()
+    } catch {
+      setNotice('fullscreenError')
+    }
+  }
+
+  const isBreak = Boolean(state.session?.isBreak)
+  const duration = (isBreak ? BREAK_MINUTES : modes[state.mode]) * MINUTE
+  const remaining = getRemaining(state, now)
+  const progress = { '--focus-progress': `${Math.max(0, 100 - remaining / duration * 100)}%` } as CSSProperties
+  const today = new Date(now).toDateString()
+  const todaySessions = state.history.filter(entry => new Date(entry.completedAt).toDateString() === today)
+  const ActionIcon = phase === 'running' ? Pause : Play
+  const FullscreenIcon = fullscreen ? Minimize : Maximize
+
+  return (
+    <main className="page focus-screen">
+      <header className="focus-header"><h1>{t.title}</h1><p>{t.description}</p></header>
+      <section ref={panel} className="focus-layout" aria-label={t.title}>
+        <div className="focus-card">
+          <div className="focus-toolbar">
+            <span className="focus-mark"><FocusIcon size={20} aria-hidden /></span>
+            {document.fullscreenEnabled && (
+              <button type="button" className="focus-icon" onClick={toggleFullscreen} title={fullscreen ? t.exitFullscreen : t.fullscreen} aria-label={fullscreen ? t.exitFullscreen : t.fullscreen}>
+                <FullscreenIcon size={18} aria-hidden />
+              </button>
+            )}
+          </div>
+          <div className="focus-modes" role="group" aria-label={t.duration}>
+            {modeIds.map(mode => (
+              <button key={mode} type="button" className="focus-mode" disabled={phase === 'running' || phase === 'paused'} aria-pressed={mode === state.mode}
+                onClick={() => { setNotice(null); store({ ...state, mode, session: null }) }}>
+                <strong>{t.modes[mode]}</strong><span>{modes[mode]} {t.minute}</span>
+              </button>
+            ))}
+          </div>
+          <div className="focus-dial" style={progress}>
+            <div className="focus-dial-inner">
+              <strong role="timer">{asClock(remaining)}</strong><span role="status">{isBreak && phase === 'running' ? t.break : t.phases[phase]}</span>
+            </div>
+          </div>
+          <div className="focus-actions">
+            <button type="button" className="focus-primary" onClick={toggle}><ActionIcon size={16} aria-hidden />{t.actions[phase]}</button>
+            <button type="button" className="focus-secondary" onClick={reset} disabled={phase === 'ready'}><RotateCcw size={15} aria-hidden />{t.reset}</button>
+            {phase === 'complete' && state.mode === 'pomodoro' && !isBreak && (
+              <button type="button" className="focus-secondary" onClick={() => start(true)}>{t.breakAction}</button>
+            )}
+          </div>
+          <label className="focus-reminder">
+            <input type="checkbox" checked={state.reminder} onChange={event => store({ ...state, reminder: event.target.checked })} />
+            <span>{t.reminder}</span>
+          </label>
+          <p className="focus-notice" role="status">{notice && t.notice[notice]}</p>
+        </div>
+        <aside className="focus-aside">
+          <div className="focus-card focus-stats">
+            <div className="focus-stats-title"><Clock3 size={18} aria-hidden /><h2>{t.today}</h2></div>
+            <dl><div><dt>{t.minutes}</dt><dd>{todaySessions.reduce((total, entry) => total + entry.minutes, 0)}</dd></div><div><dt>{t.sessions}</dt><dd>{todaySessions.length}</dd></div></dl>
+            <p><Sparkles size={17} aria-hidden />{t.reward}</p>
+          </div>
+          <div className="focus-card focus-extension">
+            <h2>{t.extensionTitle}</h2>
+            <p>{t.extensionDescription}</p>
+            <a href={EXTENSION_URL} target="_blank" rel="noreferrer">{t.extensionLink}<ArrowUpRight size={14} aria-hidden /></a>
+          </div>
+        </aside>
+      </section>
+    </main>
+  )
+}

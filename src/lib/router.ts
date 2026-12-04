@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type TabId = 'today' | 'habits' | 'calendar' | 'stats' | 'profile'
+export type TabId = 'today' | 'habits' | 'calendar' | 'stats' | 'room' | 'focus' | 'profile'
 
 export type Route =
   | { name: TabId }
@@ -10,7 +10,7 @@ export type Route =
   | { name: 'archive' }
   | { name: 'search' }
 
-const TABS: TabId[] = ['today', 'habits', 'calendar', 'stats', 'profile']
+const TABS: TabId[] = ['today', 'habits', 'calendar', 'stats', 'room', 'focus', 'profile']
 
 export function parseRoute(hash: string): Route {
   const [a, b] = hash.replace(/^#\/?/, '').split('/')

@@ -32,7 +32,19 @@ export const ru = {
     tomorrow: 'Завтра',
     all: 'Все',
   },
-  nav: { label: 'Разделы', today: 'Сегодня', habits: 'Привычки', calendar: 'Календарь', stats: 'Статистика', profile: 'Профиль' },
+  nav: { label: 'Разделы', today: 'Сегодня', habits: 'Привычки', calendar: 'Календарь', stats: 'Статистика', room: 'Комната', focus: 'Фокус', profile: 'Профиль' },
+
+  room: {
+    title: 'Моя комната', subtitle: 'Обустраивай свой уголок за очки привычек и фокуса.',
+    modes: 'Комната и фокус', points: 'очков', scene: 'Изометрическая иллюстрация твоей комнаты',
+    focusHint: 'Выбери длительность сессии', startFocus: 'Начать фокус',
+    earn: (habit: number, focus: number) => `+${habit} за привычку · +${focus} за сессию фокуса`,
+    shop: 'Магазин', inventory: 'Мои покупки', filtersLabel: 'Категории магазина',
+    filters: { all: 'Всё', decor: 'Декор', theme: 'Интерьер', avatar: 'Аватары' },
+    empty: 'В этой категории пока нет покупок.', remove: 'Убрать', equip: 'Применить',
+    buy: (name: string, cost: number) => `Купить «${name}» за ${cost} очков`,
+    purchased: (name: string) => `Покупка применена · ${name}`,
+  },
   cat: {
     health: 'Здоровье',
     sport: 'Спорт',

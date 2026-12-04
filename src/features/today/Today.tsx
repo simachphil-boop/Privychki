@@ -9,6 +9,7 @@ import { useStore, useToday } from '../../store/store'
 import type { DateKey } from '../../store/types'
 import { useUi } from '../../store/ui'
 import { Avatar, IconButton, ProgressBar, ProgressRing, cx } from '../../ui/kit'
+import { TodayModes } from '../room/Room'
 import { DayAgenda } from '../day/DayAgenda'
 
 function useDayProgress(date: DateKey) {
@@ -56,7 +57,7 @@ export function Today() {
   const status = p.rate === null ? t.today.nothingPlanned : left === 0 ? t.today.allDone : t.today.left(p.habitsTotal - p.habitsDone, p.tasksTotal - p.tasksDone)
 
   return (
-    <main className="page">
+    <main className="page today-page">
       <header className="page-header">
         <div className="page-header__bar">
           {isToday ? (
@@ -75,31 +76,36 @@ export function Today() {
         <p className="page-header__status">{status}</p>
       </header>
 
-      <nav className="wstrip" aria-label={t.today.week}>
-        {weekKeys(date, weekStart).map((k) => (
-          <WeekDay key={k} date={k} selected={k === date} onSelect={() => setDate(k)} />
-        ))}
-      </nav>
+      <div className="today-layout">
+        <div className="today-agenda">
+          <nav className="wstrip" aria-label={t.today.week}>
+            {weekKeys(date, weekStart).map((k) => (
+              <WeekDay key={k} date={k} selected={k === date} onSelect={() => setDate(k)} />
+            ))}
+          </nav>
 
-      <section className="overview" aria-label={t.today.overview}>
-        <ProgressRing value={p.rate ?? 0} size={84} stroke={7}>
-          <span className="overview__pct num">{p.rate === null ? '—' : Math.round(p.rate * 100)}{p.rate !== null && <small>%</small>}</span>
-        </ProgressRing>
-        <div className="overview__stats">
-          <div className="overview__stat">
-            <span className="overview__label">{t.day.habits}</span>
-            <span className="overview__value num">{p.habitsDone}<i>/{p.habitsTotal}</i></span>
-            <ProgressBar value={p.habitsTotal ? p.habitsDone / p.habitsTotal : 0} />
-          </div>
-          <div className="overview__stat">
-            <span className="overview__label">{t.day.tasks}</span>
-            <span className="overview__value num">{p.tasksDone}<i>/{p.tasksTotal}</i></span>
-            <ProgressBar value={p.tasksTotal ? p.tasksDone / p.tasksTotal : 0} />
-          </div>
+          <section className="overview" aria-label={t.today.overview}>
+            <ProgressRing value={p.rate ?? 0} size={84} stroke={7}>
+              <span className="overview__pct num">{p.rate === null ? '—' : Math.round(p.rate * 100)}{p.rate !== null && <small>%</small>}</span>
+            </ProgressRing>
+            <div className="overview__stats">
+              <div className="overview__stat">
+                <span className="overview__label">{t.day.habits}</span>
+                <span className="overview__value num">{p.habitsDone}<i>/{p.habitsTotal}</i></span>
+                <ProgressBar value={p.habitsTotal ? p.habitsDone / p.habitsTotal : 0} />
+              </div>
+              <div className="overview__stat">
+                <span className="overview__label">{t.day.tasks}</span>
+                <span className="overview__value num">{p.tasksDone}<i>/{p.tasksTotal}</i></span>
+                <ProgressBar value={p.tasksTotal ? p.tasksDone / p.tasksTotal : 0} />
+              </div>
+            </div>
+          </section>
+
+          <DayAgenda date={date} />
         </div>
-      </section>
-
-      <DayAgenda date={date} />
+        <TodayModes />
+      </div>
     </main>
   )
 }

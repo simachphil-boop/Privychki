@@ -1,7 +1,9 @@
-import { CalendarDays, ChartNoAxesColumn, Plus, Repeat, Sun, User, type LucideIcon } from 'lucide-react'
+import { CalendarDays, ChartNoAxesColumn, House, Plus, Repeat, Sprout, Sun, Timer, User, type LucideIcon } from 'lucide-react'
 import { Component, useEffect, type ReactNode } from 'react'
 import { Calendar } from './features/calendar/Calendar'
 import { SheetHost } from './features/forms/SheetHost'
+import Focus from './features/focus/Focus'
+import { Room } from './features/room/Room'
 import { GoalDetail } from './features/goals/GoalDetail'
 import { HabitDetail } from './features/habits/HabitDetail'
 import { Habits } from './features/habits/Habits'
@@ -12,7 +14,7 @@ import { Search } from './features/search/Search'
 import { Stats } from './features/stats/Stats'
 import { Today } from './features/today/Today'
 import { saveBackup } from './lib/backup'
-import { getT, useT } from './lib/i18n'
+import { getT, useLang, useT } from './lib/i18n'
 import { setNativeBarStyle } from './lib/native'
 import { startReminderLoop } from './lib/notifications'
 import { navigate, parseRoute, tabOf, useHash, type Route, type TabId } from './lib/router'
@@ -26,6 +28,8 @@ const TABS: { id: TabId; icon: LucideIcon }[] = [
   { id: 'habits', icon: Repeat },
   { id: 'calendar', icon: CalendarDays },
   { id: 'stats', icon: ChartNoAxesColumn },
+  { id: 'room', icon: House },
+  { id: 'focus', icon: Timer },
   { id: 'profile', icon: User },
 ]
 
@@ -66,6 +70,10 @@ function Screen({ route }: { route: Route }) {
       return <Calendar />
     case 'stats':
       return <Stats />
+    case 'room':
+      return <Room />
+    case 'focus':
+      return null
     case 'profile':
       return <Profile />
     case 'archive':
@@ -104,6 +112,8 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 function Shell() {
   const t = useT()
+  const lang = useLang()
+  const claimFocusReward = useStore((s) => s.claimFocusReward)
   const hash = useHash()
   const route = parseRoute(hash)
   const tab = tabOf(route)
@@ -119,12 +129,12 @@ function Shell() {
   }, [])
 
   const createKind: CreateKind = route.name === 'habits' ? 'habit' : route.name === 'goals' || route.name === 'goal' ? 'goal' : 'task'
-  const showFab = route.name !== 'search' && route.name !== 'archive' && route.name !== 'profile'
+  const showFab = route.name !== 'search' && route.name !== 'archive' && route.name !== 'profile' && route.name !== 'room' && route.name !== 'focus'
 
   return (
     <div className="app">
       <nav className="tabbar" aria-label={t.nav.label}>
-        <span className="brand">Dayflow</span>
+        <a className="brand" href="#/today"><span><Sprout size={24} aria-hidden /></span>Dayflow</a>
         <div className="tabbar__inner">
           {TABS.map(({ id, icon: Icon }) => (
             <button key={id} type="button" className={cx('tab', tab === id && 'is-on')} aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}>
@@ -135,6 +145,7 @@ function Shell() {
         </div>
       </nav>
       <Screen route={route} />
+      <div hidden={route.name !== 'focus'}><Focus lang={lang} onComplete={claimFocusReward} /></div>
       {showFab && (
         <button type="button" className="fab" aria-label={t.create.title} onClick={() => openSheet({ type: 'create', kind: createKind, date: focusDate ?? undefined, goalId: route.name === 'goal' ? route.id : undefined })}>
           <Plus size={24} strokeWidth={2} aria-hidden />

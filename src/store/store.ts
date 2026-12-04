@@ -1,6 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { todayKey } from '../lib/dates'
+import { resetFocus } from '../features/focus/storage'
+import { REWARD_CATALOG, rewardBalance } from '../features/room/catalog'
+import { emptyRewards, habitClaimKey, restoreRewards } from '../features/room/rewards'
+import { isValidKey, todayKey } from '../lib/dates'
 import { completeEntry, isDone } from '../lib/schedule'
 import type { AppData, DateKey, Goal, Habit, HabitLog, Reminder, Settings, Task } from './types'
 
@@ -33,6 +36,7 @@ export const emptyData = (): AppData => ({
   reminders: [],
   goals: [],
   settings: defaultSettings(),
+  rewards: emptyRewards(),
 })
 
 export type HabitInput = Omit<Habit, 'id' | 'createdAt' | 'archivedAt'>
@@ -61,6 +65,10 @@ interface Actions {
   addGoal(input: GoalInput): string
   updateGoal(id: string, patch: Partial<Goal>): void
   deleteGoal(id: string): void
+
+  claimFocusReward(sessionId: string): void
+  buyReward(id: string): boolean
+  toggleReward(id: string): void
 
   updateSettings(patch: Partial<Settings>): void
   /** Replaces all data: used by import, restore and undo. */
@@ -100,7 +108,13 @@ export const useStore = create<Store>()(
           const empty = !entry || (entry.value <= 0 && !(entry.items && entry.items.length))
           if (empty) delete mine[date]
           else mine[date] = entry
-          return { logs: { ...s.logs, [habitId]: mine } }
+          const logs = { ...s.logs, [habitId]: mine }
+          const habit = s.habits.find((item) => item.id === habitId)
+          if (!habit || !isValidKey(date) || date > todayKey() || !isDone(habit, mine[date])) return { logs }
+
+          const claim = habitClaimKey(habitId, date)
+          if (s.rewards.habitClaims[claim]) return { logs }
+          return { logs, rewards: { ...s.rewards, habitClaims: { ...s.rewards.habitClaims, [claim]: true } } }
         }),
       toggleHabit(habitId, date) {
         const s = get()
@@ -143,9 +157,50 @@ export const useStore = create<Store>()(
           tasks: s.tasks.map((t) => (t.goalId === id ? { ...t, goalId: null } : t)),
         })),
 
+      claimFocusReward(sessionId) {
+        const id = sessionId.trim()
+        if (!id || id.length > 128) return
+        set((s) => {
+          if (Object.hasOwn(s.rewards.focusClaims, id)) return s
+          return { rewards: { ...s.rewards, focusClaims: { ...s.rewards.focusClaims, [id]: true } } }
+        })
+      },
+      buyReward(id) {
+        const item = REWARD_CATALOG.find((product) => product.id === id)
+        if (!item) return false
+        let purchased = false
+        set((s) => {
+          const { rewards } = s
+          if (rewards.owned.includes(id) || rewardBalance(rewards) < item.cost) return s
+          purchased = true
+          return {
+            rewards: {
+              ...rewards,
+              owned: [...rewards.owned, id],
+              equipped: { ...rewards.equipped, [item.slot]: id },
+            },
+          }
+        })
+        return purchased
+      },
+      toggleReward(id) {
+        const item = REWARD_CATALOG.find((product) => product.id === id)
+        if (!item) return
+        set((s) => {
+          if (!s.rewards.owned.includes(id)) return s
+          const equipped = { ...s.rewards.equipped }
+          if (equipped[item.slot] === id) delete equipped[item.slot]
+          else equipped[item.slot] = id
+          return { rewards: { ...s.rewards, equipped } }
+        })
+      },
+
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
-      replaceData: (data) => set({ ...data }),
-      resetAll: () => set({ ...emptyData() }),
+      replaceData: (data) => set({ ...data, rewards: restoreRewards(data.rewards, data.habits, data.logs) }),
+      resetAll: () => {
+        resetFocus()
+        set({ ...emptyData() })
+      },
     }),
     {
       name: STORAGE_KEY,
@@ -158,6 +213,7 @@ export const useStore = create<Store>()(
         return {
           ...current,
           ...p,
+          rewards: restoreRewards(p.rewards, p.habits ?? current.habits, p.logs ?? current.logs),
           settings: {
             ...d,
             ...p.settings,
@@ -177,6 +233,7 @@ export const pickData = (s: AppData): AppData => ({
   reminders: s.reminders,
   goals: s.goals,
   settings: s.settings,
+  rewards: s.rewards,
 })
 
 export const getData = (): AppData => pickData(useStore.getState())

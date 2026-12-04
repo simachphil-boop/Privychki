@@ -160,6 +160,17 @@ export interface Settings {
 
 export type Logs = Record<string, Record<DateKey, HabitLog>>
 
+export type RewardSlot = 'plant' | 'toy' | 'radio' | 'theme' | 'avatar'
+
+export interface Rewards {
+  /** Permanent, single awards for an individual habit/day pair. */
+  habitClaims: Record<string, true>
+  /** Permanent, single awards for completed focus session IDs. */
+  focusClaims: Record<string, true>
+  owned: string[]
+  equipped: Partial<Record<RewardSlot, string>>
+}
+
 /** Everything that is persisted and exported. */
 export interface AppData {
   habits: Habit[]
@@ -168,4 +179,5 @@ export interface AppData {
   reminders: Reminder[]
   goals: Goal[]
   settings: Settings
+  rewards: Rewards
 }

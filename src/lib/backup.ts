@@ -1,3 +1,4 @@
+import { restoreRewards } from '../features/room/rewards'
 import { defaultSettings, emptyData } from '../store/store'
 import {
   CATEGORIES, COLORS,
@@ -143,6 +144,7 @@ export function parseImport(text: string): AppData {
 
   const habits = arr(body.habits).map(habit).filter((x): x is Habit => x !== null)
   const ids = new Set(habits.map((h) => h.id))
+  const habitLogs = logs(body.logs, ids)
   const goals = arr(body.goals).map(goal).filter((x): x is Goal => x !== null)
   const goalIds = new Set(goals.map((g) => g.id))
   const d = defaultSettings()
@@ -152,7 +154,8 @@ export function parseImport(text: string): AppData {
 
   return {
     habits,
-    logs: logs(body.logs, ids),
+    logs: habitLogs,
+    rewards: restoreRewards(body.rewards, habits, habitLogs),
     tasks: arr(body.tasks).map(task).filter((x): x is Task => x !== null).map((t) => ({ ...t, goalId: t.goalId && goalIds.has(t.goalId) ? t.goalId : null })),
     reminders: arr(body.reminders).map(reminder).filter((x): x is Reminder => x !== null),
     goals: goals.map((g) => ({ ...g, habitIds: g.habitIds.filter((id) => ids.has(id)) })),
@@ -225,7 +228,9 @@ export function listBackups(): Backup[] {
   }
 }
 
-const hasContent = (d: AppData) => d.habits.length + d.tasks.length + d.goals.length + d.reminders.length > 0
+const hasContent = (d: AppData) =>
+  d.habits.length + d.tasks.length + d.goals.length + d.reminders.length + d.rewards.owned.length > 0
+  || Object.keys(d.rewards.habitClaims).length + Object.keys(d.rewards.focusClaims).length > 0
 
 /** Keeps one snapshot per day, the newest few only. Avatars are left out to save space. */
 export function saveBackup(data: AppData, force = false): boolean {
