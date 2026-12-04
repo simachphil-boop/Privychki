@@ -66,7 +66,7 @@ interface Actions {
   updateGoal(id: string, patch: Partial<Goal>): void
   deleteGoal(id: string): void
 
-  claimFocusReward(sessionId: string): void
+  claimFocusReward(sessionId: string, points?: number): void
   buyReward(id: string): boolean
   toggleReward(id: string): void
 
@@ -157,12 +157,13 @@ export const useStore = create<Store>()(
           tasks: s.tasks.map((t) => (t.goalId === id ? { ...t, goalId: null } : t)),
         })),
 
-      claimFocusReward(sessionId) {
+      claimFocusReward(sessionId, points) {
+        if (points !== undefined && (!Number.isInteger(points) || points < 1 || points > 240)) return
         const id = sessionId.trim()
         if (!id || id.length > 128) return
         set((s) => {
           if (Object.hasOwn(s.rewards.focusClaims, id)) return s
-          return { rewards: { ...s.rewards, focusClaims: { ...s.rewards.focusClaims, [id]: true } } }
+          return { rewards: { ...s.rewards, focusClaims: { ...s.rewards.focusClaims, [id]: points ?? true } } }
         })
       },
       buyReward(id) {

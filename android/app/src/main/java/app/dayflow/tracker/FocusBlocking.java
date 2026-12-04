@@ -67,13 +67,17 @@ final class FocusBlocking {
 
     static void setDeadline(Context context, Long deadline) {
         long now = System.currentTimeMillis();
-        SharedPreferences.Editor changes = preferences(context).edit();
+        SharedPreferences preferences = preferences(context);
+        SharedPreferences.Editor changes = preferences.edit();
         if (deadline == null || deadline <= now || deadline > now + MAX_SESSION_MS || !enabled(context) || !hasPermission(context)) {
             clearDeadline(changes);
         } else {
+            int boot = bootCount(context);
+            // Reapplying a running timer after returning to Dayflow must keep its monotonic expiry.
+            if (preferences.getLong(WALL_DEADLINE, 0) == deadline && preferences.getInt(BOOT_COUNT, -1) == boot) return;
             changes.putLong(WALL_DEADLINE, deadline)
                 .putLong(ELAPSED_DEADLINE, SystemClock.elapsedRealtime() + (deadline - now))
-                .putInt(BOOT_COUNT, bootCount(context));
+                .putInt(BOOT_COUNT, boot);
         }
         changes.apply();
     }

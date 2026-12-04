@@ -64,6 +64,23 @@ describe('room rewards', () => {
     expect(balance()).toBe(FOCUS_REWARD)
   })
 
+  it('keeps elapsed-minute awards alongside fixed session rewards and preserves combinations on import', () => {
+    store().claimFocusReward('timer')
+    store().claimFocusReward('stopwatch', 185)
+    store().claimFocusReward('stopwatch', 240)
+    store().claimFocusReward('too-short', 0)
+    store().claimFocusReward('invalid', 241)
+    expect(balance()).toBe(STARTING_POINTS + FOCUS_REWARD + 185)
+
+    expect(store().buyReward('zen')).toBe(true)
+    expect(store().buyReward('amber')).toBe(true)
+    expect(store().buyReward('rug-sage')).toBe(true)
+    const imported = parseImport(serialize(getData()))
+    expect(imported.rewards.focusClaims).toEqual({ timer: true, stopwatch: 185 })
+    expect(imported.rewards.equipped).toEqual({ theme: 'zen', palette: 'amber', rug: 'rug-sage' })
+    expect(rewardBalance(imported.rewards)).toBe(balance())
+  })
+
   it('round-trips reward data and seeds existing completed logs from old exports', () => {
     const id = addHabit()
     const today = todayKey()

@@ -45,7 +45,10 @@ export function restoreRewards(value: unknown, habits: Habit[], logs: Logs): Rew
   }
   return {
     habitClaims: claims(value.habitClaims),
-    focusClaims: claims(value.focusClaims),
+    focusClaims: isObject(value.focusClaims) ? Object.fromEntries(Object.entries(value.focusClaims).filter(
+      (entry): entry is [string, true | number] => entry[1] === true ||
+        (typeof entry[1] === 'number' && Number.isInteger(entry[1]) && entry[1] >= 1 && entry[1] <= 240),
+    )) : {},
     owned: owned.map((item) => item.id),
     equipped,
   }

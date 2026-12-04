@@ -1,4 +1,4 @@
-import { ArrowUpRight, Clock3, Focus as FocusIcon, Maximize, Minimize, Pause, Play, RotateCcw, Sparkles } from 'lucide-react'
+import { ArrowUpRight, Clock3, Focus as FocusIcon, Maximize, Minimize, Pause, Play, RotateCcw, Sparkles, Square } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import type { Lang } from '../../store/types'
 import { FOCUS_REWARD } from '../room/catalog'
@@ -11,15 +11,16 @@ import {
 import './focus.css'
 
 const MINUTE = 60_000
+const STOPWATCH_MAX_MINUTES = 240
 const AWAY_BEFORE_REMINDER = 5_000
 const EXTENSION_URL = 'https://github.com/simachphil-boop/Privychki/tree/dayflow-room-focus/browser-extension'
-const modes = { quick: 10, pomodoro: STUDY_WORK_MINUTES, deep: 50 } as const
+const modes = { quick: 10, pomodoro: STUDY_WORK_MINUTES, deep: 50, stopwatch: STOPWATCH_MAX_MINUTES } as const
 const modeIds = Object.keys(modes) as Mode[]
 const initialFocus = (): FocusState => ({ mode: 'pomodoro', reminder: false, session: null, history: [], study: emptyStudyCycle() })
 
 type Mode = keyof typeof modes
 type Phase = 'ready' | 'running' | 'paused' | 'complete'
-type Session = { id: string; deadline: number | null; remaining: number; isBreak: boolean; breakMinutes?: number }
+type Session = { id: string; deadline: number | null; remaining: number; isBreak: boolean; breakMinutes?: number; elapsedAtFinish?: number }
 type Completed = { id: string; minutes: number; completedAt: number }
 type FocusState = { mode: Mode; reminder: boolean; session: Session | null; history: Completed[]; study: StudyCycle }
 type Notice = 'done' | 'breakDone' | 'returned' | 'unsaved' | 'fullscreenError'
@@ -27,10 +28,14 @@ type Notice = 'done' | 'breakDone' | 'returned' | 'unsaved' | 'fullscreenError'
 const words = {
   ru: {
     title: 'Фокус', description: 'Выбери одно дело и выдели на него время.',
-    modes: { quick: 'Быстрый старт', pomodoro: 'Учёба', deep: 'Глубокая работа' },
-    duration: 'Длительность сессии', minute: 'мин',
+    modes: { quick: 'Быстрый старт', pomodoro: 'Учёба', deep: 'Глубокая работа', stopwatch: 'Секундомер' },
+    duration: 'Режим фокуса', minute: 'мин',
     phases: { ready: 'Готово к старту', running: 'Сессия идёт', paused: 'Пауза', complete: 'Сессия завершена' },
     actions: { ready: 'Начать сессию', running: 'На паузу', paused: 'Продолжить', complete: 'Новая сессия' },
+    stopwatchSub: 'Отсчёт вперёд', finish: 'Завершить и сохранить',
+    stopwatchHint: '1 очко за каждую полную минуту. Через 4 часа сессия сохраняется автоматически.',
+    earned: (points: number) => `Начислено очков: ${points}`,
+    underMinute: 'Сессия сохранена. Очки начисляются за полные минуты.',
     studyTitle: 'Цикл Помодоро',
     studySchedule: `Работа по ${STUDY_WORK_MINUTES} мин · перерывы ${STUDY_SHORT_BREAK} и ${STUDY_LONG_BREAK} мин`,
     studyProgress: (completed: number) => `Завершено ${completed} из ${STUDY_SESSIONS} сессий`,
@@ -54,10 +59,14 @@ const words = {
   },
   en: {
     title: 'Focus', description: 'Pick one task and set aside time for it.',
-    modes: { quick: 'Quick start', pomodoro: 'Study', deep: 'Deep work' },
-    duration: 'Session duration', minute: 'min',
+    modes: { quick: 'Quick start', pomodoro: 'Study', deep: 'Deep work', stopwatch: 'Stopwatch' },
+    duration: 'Focus mode', minute: 'min',
     phases: { ready: 'Ready to start', running: 'In progress', paused: 'Paused', complete: 'Session complete' },
     actions: { ready: 'Start session', running: 'Pause', paused: 'Resume', complete: 'New session' },
+    stopwatchSub: 'Counts up', finish: 'Finish and save',
+    stopwatchHint: '1 point per full minute. The session saves automatically after 4 hours.',
+    earned: (points: number) => `Points earned: ${points}`,
+    underMinute: 'Session saved. Full minutes earn points.',
     studyTitle: 'Pomodoro cycle',
     studySchedule: `${STUDY_WORK_MINUTES} min study · ${STUDY_SHORT_BREAK} and ${STUDY_LONG_BREAK} min breaks`,
     studyProgress: (completed: number) => `${completed} of ${STUDY_SESSIONS} sessions complete`,
@@ -105,12 +114,21 @@ function getRemaining(state: FocusState, now: number): number {
   return session.deadline === null ? session.remaining : Math.max(0, session.deadline - now)
 }
 
-function asClock(milliseconds: number): string {
-  const seconds = Math.ceil(milliseconds / 1000)
-  return [Math.floor(seconds / 60), seconds % 60].map(unit => String(unit).padStart(2, '0')).join(':')
+function getStopwatchElapsed(state: FocusState, now: number): number {
+  const duration = STOPWATCH_MAX_MINUTES * MINUTE
+  const elapsed = state.session?.elapsedAtFinish ?? duration - getRemaining(state, now)
+  return Math.min(duration, Math.max(0, elapsed))
 }
 
-export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (id: string) => void }) {
+function asClock(milliseconds: number, countingUp = false): string {
+  const seconds = countingUp ? Math.floor(milliseconds / 1000) : Math.ceil(milliseconds / 1000)
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor(seconds / 60)
+  return (hours ? [hours, minutes % 60, seconds % 60] : [minutes, seconds % 60])
+    .map(unit => String(unit).padStart(2, '0')).join(':')
+}
+
+export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (id: string, points?: number) => void }) {
   const t = words[lang]
   const [state, setState] = useState<FocusState>(() => readFocus() ?? initialFocus())
   const [now, setNow] = useState(Date.now)
@@ -136,6 +154,36 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     updateState(next)
   }
 
+  function prepareCompletion(active: FocusState, session: Session, completedAt: number, elapsedAtFinish?: number) {
+    const stored = readFocus()
+    if (stored && (stored.session?.id !== session.id || stored.session.deadline !== session.deadline || stored.session.remaining !== session.remaining)) {
+      updateState(stored)
+      return null
+    }
+
+    const history = stored?.history ?? active.history
+    const trackSession = !session.isBreak && !history.some(entry => entry.id === session.id)
+    const stopwatchPoints = elapsedAtFinish === undefined ? undefined : Math.floor(elapsedAtFinish / MINUTE)
+    const minutes = stopwatchPoints ?? modes[active.mode]
+    let study = active.study
+    if (active.mode === 'pomodoro') {
+      if (session.isBreak) study = clearStudyBreak(study)
+      else if (trackSession) study = completeStudyWork(study)
+    }
+    const next = {
+      ...active,
+      session: { ...session, deadline: null, remaining: 0, elapsedAtFinish },
+      history: trackSession ? [...history, { id: session.id, minutes, completedAt }] : history,
+      study,
+    }
+    return { next, shouldAward: trackSession && stopwatchPoints !== 0, points: stopwatchPoints }
+  }
+
+  function saveCompletion(next: FocusState) {
+    setNotice(next.session?.isBreak ? 'breakDone' : 'done')
+    store(next)
+  }
+
   useEffect(() => {
     function tick() {
       const time = Date.now()
@@ -144,24 +192,11 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
       const { session } = active
       if (!session?.deadline || session.deadline > time) return
 
-      const stored = readFocus()
-      if (stored && (stored.session?.id !== session.id || stored.session.deadline !== session.deadline)) {
-        updateState(stored)
-        return
-      }
-      const history = stored?.history ?? active.history
-      const completed = { ...session, deadline: null, remaining: 0 }
-      const nextHistory = session.isBreak || history.some(entry => entry.id === session.id)
-        ? history
-        : [...history, { id: session.id, minutes: modes[active.mode], completedAt: session.deadline }]
-      let study = active.study
-      if (active.mode === 'pomodoro') {
-        if (session.isBreak) study = clearStudyBreak(study)
-        else if (nextHistory !== history) study = completeStudyWork(study)
-      }
-      setNotice(session.isBreak ? 'breakDone' : 'done')
-      store({ ...active, session: completed, history: nextHistory, study })
-      if (!session.isBreak && nextHistory !== history) award(session.id)
+      const elapsedAtFinish = active.mode === 'stopwatch' ? STOPWATCH_MAX_MINUTES * MINUTE : undefined
+      const completion = prepareCompletion(active, session, session.deadline, elapsedAtFinish)
+      if (!completion) return
+      if (completion.shouldAward) award(session.id, completion.points)
+      saveCompletion(completion.next)
     }
     function onReset() {
       setNotice(null)
@@ -231,6 +266,18 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     }
   }
 
+  function finishStopwatch() {
+    const time = Date.now()
+    const active = current.current
+    const session = active.session
+    if (!session || active.mode !== 'stopwatch' || getPhase(session) === 'complete') return
+    const elapsed = getStopwatchElapsed(active, time)
+    const completion = prepareCompletion(active, session, Math.min(time, session.deadline ?? time), elapsed)
+    if (!completion) return
+    if (completion.shouldAward) onComplete(session.id, completion.points)
+    saveCompletion(completion.next)
+  }
+
   function reset() {
     setNotice(null)
     store({ ...state, session: null })
@@ -251,6 +298,7 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
   }
 
   const { session, study } = state
+  const stopwatch = state.mode === 'stopwatch'
   const breakMinutes = session?.isBreak ? session.breakMinutes ?? STUDY_SHORT_BREAK : 0
   const offeredBreak = state.mode === 'pomodoro' && (phase === 'ready' || phase === 'complete') ? nextStudyBreak(study) : 0
   const duration = (breakMinutes || modes[state.mode]) * MINUTE
@@ -259,11 +307,16 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     ? (breakMinutes === STUDY_LONG_BREAK ? t.longBreak : t.shortBreak)
     : t.phases[phase]
   const remaining = getRemaining(state, now)
-  const progress = { '--focus-progress': `${Math.max(0, 100 - remaining / duration * 100)}%` } as CSSProperties
+  const displayedTime = stopwatch ? getStopwatchElapsed(state, now) : remaining
+  const progress = { '--focus-progress': `${Math.max(0, (stopwatch ? displayedTime : duration - remaining) / duration * 100)}%` } as CSSProperties
   const today = new Date(now).toDateString()
   const todaySessions = state.history.filter(entry => new Date(entry.completedAt).toDateString() === today)
   const ActionIcon = phase === 'running' ? Pause : Play
   const FullscreenIcon = fullscreen ? Minimize : Maximize
+  const stopwatchPoints = Math.floor(displayedTime / MINUTE)
+  const noticeText = stopwatch && phase === 'complete' && notice !== 'unsaved'
+    ? (stopwatchPoints ? t.earned(stopwatchPoints) : t.underMinute)
+    : notice && t.notice[notice]
 
   return (
     <main className="page focus-screen">
@@ -282,7 +335,7 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
             {modeIds.map(mode => (
               <button key={mode} type="button" className="focus-mode" disabled={phase === 'running' || phase === 'paused'} aria-pressed={mode === state.mode}
                 onClick={() => { setNotice(null); store({ ...state, mode, session: null }) }}>
-                <strong>{t.modes[mode]}</strong><span>{modes[mode]} {t.minute}</span>
+                <strong>{t.modes[mode]}</strong><span>{mode === 'stopwatch' ? t.stopwatchSub : `${modes[mode]} ${t.minute}`}</span>
               </button>
             ))}
           </div>
@@ -299,7 +352,7 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
           )}
           <div className="focus-dial" style={progress}>
             <div className="focus-dial-inner">
-              <strong role="timer">{asClock(remaining)}</strong><span role="status">{phaseLabel}</span>
+              <strong role="timer">{asClock(displayedTime, stopwatch)}</strong><span role="status">{phaseLabel}</span>
             </div>
           </div>
           <div className="focus-actions">
@@ -311,7 +364,8 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
             ) : (
               <>
                 <button type="button" className="focus-primary" onClick={toggle}><ActionIcon size={16} aria-hidden />{t.actions[phase]}</button>
-                <button type="button" className="focus-secondary" onClick={reset} disabled={phase === 'ready'}><RotateCcw size={15} aria-hidden />{t.reset}</button>
+                {!stopwatch && <button type="button" className="focus-secondary" onClick={reset} disabled={phase === 'ready'}><RotateCcw size={15} aria-hidden />{t.reset}</button>}
+                {stopwatch && (phase === 'running' || phase === 'paused') && <button type="button" className="focus-secondary" onClick={finishStopwatch}><Square size={15} aria-hidden />{t.finish}</button>}
               </>
             )}
           </div>
@@ -319,14 +373,14 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
             <input type="checkbox" checked={state.reminder} onChange={event => store({ ...state, reminder: event.target.checked })} />
             <span>{t.reminder}</span>
           </label>
-          <p className="focus-notice" role="status">{notice && t.notice[notice]}</p>
+          <p className="focus-notice" role="status">{noticeText}</p>
         </div>
         <aside className="focus-aside">
           <AppBlocker lang={lang} workDeadline={workDeadline} />
           <div className="focus-card focus-stats">
             <div className="focus-stats-title"><Clock3 size={18} aria-hidden /><h2>{t.today}</h2></div>
             <dl><div><dt>{t.minutes}</dt><dd>{todaySessions.reduce((total, entry) => total + entry.minutes, 0)}</dd></div><div><dt>{t.sessions}</dt><dd>{todaySessions.length}</dd></div></dl>
-            <p><Sparkles size={17} aria-hidden />{t.reward}</p>
+            <p><Sparkles size={17} aria-hidden />{stopwatch ? t.stopwatchHint : t.reward}</p>
           </div>
           <div className="focus-card focus-extension">
             <h2>{t.extensionTitle}</h2>

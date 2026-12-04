@@ -47,3 +47,36 @@
 @media(min-width:900px) and (max-width:1020px){.today-layout{gap:14px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
 @media(max-width:729px){.today-modes{grid-row:1;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.today-room .room-scene{aspect-ratio:2.05;overflow:hidden}.today-room .room-scene img{object-fit:cover}.today-focus{grid-template-columns:1fr;justify-items:start;align-content:center;gap:6px}.today-focus>svg{display:none}.today-room__caption{padding:7px;font-size:12px}.today-room__caption>span:first-child svg{display:none}.room-preview__caption{flex-wrap:wrap}}
 @media(max-width:365px){.room-item{grid-template-columns:35px minmax(0,1fr) auto}.room-item__icon{min-height:35px}.room-coins--large{font-size:12px;padding:8px}}
+.room-preview__try { border-bottom: 1px solid var(--line); background: var(--accent-soft); }
+.room-item:has(.room-item__icon img) { grid-template-columns: 72px minmax(0, 1fr) auto; }
+.room-item__icon img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 9px; }
+.room-item__icon img[data-room-theme='rose'] { filter: hue-rotate(-43deg) saturate(.8); }
+.room-item__icon img[data-room-theme='night'] { filter: brightness(.7) saturate(.7) hue-rotate(15deg); }
+.room-item__try { display: inline-block; margin-top: 3px; min-height: 28px; font-size: 12px; }
+.room-item__try[aria-pressed='true'] { text-decoration: underline; }
+.room-scene[data-room-palette]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--room-tint, transparent);
+  mix-blend-mode: multiply;
+}
+.room-scene[data-room-palette='amber'] { --room-tint: #fbbd5880; }
+.room-scene[data-room-palette='mist'] { --room-tint: #b7cde4a0; }
+.room-scene[data-room-palette='lavender'] { --room-tint: #ceb2f09c; }
+.room-scene[data-room-palette='peach'] { --room-tint: #f8bca7a1; }
+.room-scene[data-room-palette='mint'] { --room-tint: #a9e3b2a1; }
+.room-scene[data-room-palette='moon'] { --room-tint: #767bcb9c; }
+.room-scene__decoration[data-decor='rug'] {
+  width: 23%;
+  height: 11%;
+  border-radius: 50%;
+  border: 2px solid #ffffff3b;
+  background: repeating-radial-gradient(ellipse, #9fb88c 0 2px, #94ae84 3px 4px);
+  filter: drop-shadow(0 3px 1px #28241940);
+}
+.room-scene__decoration[data-item='rug-clay'] {
+  background: repeating-radial-gradient(ellipse, #ca8b69 0 2px, #b97856 3px 4px);
+}
+.room-scene__decoration[data-decor='light'] { filter: drop-shadow(0 0 10px #ffe477) drop-shadow(0 4px 2px #28241958); }

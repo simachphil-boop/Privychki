@@ -1,5 +1,5 @@
 import { ArrowUpRight, Check, House, Sparkles, Timer } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLang, useT } from '../../lib/i18n'
 import { navigate } from '../../lib/router'
 import { useStore } from '../../store/store'
@@ -10,21 +10,25 @@ import roomPicture from './room.webp'
 import studioPicture from './studio.webp'
 import './room.css'
 
-const filters = ['all', 'decor', 'theme', 'avatar'] as const
+const art = import.meta.glob<string>('./interiors/*.webp', { eager: true, import: 'default', query: '?url' })
+const picture = (theme: string) => theme === 'studio'
+  ? studioPicture : art[`./interiors/${theme}.webp`] || roomPicture
+const filters = ['all', 'theme', 'palette', 'decor', 'avatar'] as const
 type Filter = (typeof filters)[number]
 
-function RoomScene({ compact = false }: { compact?: boolean }) {
+function RoomScene({ compact = false, preview }: { compact?: boolean; preview?: string }) {
   const t = useT().room
   const lang = useLang()
   const equipped = useStore((s) => s.rewards.equipped)
   const decorations = REWARD_CATALOG.flatMap((item) =>
     item.position && equipped[item.slot] === item.id ? [{ item, position: item.position }] : [])
+  const theme = preview ?? equipped.theme ?? ''
   const mascot = REWARD_CATALOG.find((item) => item.id === equipped.avatar)
   return (
-    <figure className={cx('room-scene', compact && 'room-scene--compact')} data-room-theme={equipped.theme}>
-      <img src={equipped.theme === 'studio' ? studioPicture : roomPicture} alt={t.scene} width="1200" height="800" />
+    <figure className={cx('room-scene', compact && 'room-scene--compact')} data-room-theme={theme} data-room-palette={equipped.palette}>
+      <img src={picture(theme)} alt={t.scene} width="1200" height="800" />
       {decorations.map(({ item, position }) => (
-        <span key={item.id} className="room-scene__decoration" style={{ left: position[0] + '%', top: position[1] + '%' }} role="img" aria-label={item.name[lang]}>{item.icon}</span>
+        <span key={item.id} className="room-scene__decoration" data-decor={item.slot} data-item={item.id} style={{ left: position[0] + '%', top: position[1] + '%' }} role="img" aria-label={item.name[lang]}>{item.slot !== 'rug' && item.icon}</span>
       ))}
       {mascot && <span className="room-scene__mascot" role="img" aria-label={mascot.name[lang]}>{mascot.icon}</span>}
     </figure>
@@ -58,9 +62,11 @@ export function Room() {
   const toast = useUi((s) => s.toast)
   const [filter, setFilter] = useState<Filter>('all')
   const [inventory, setInventory] = useState(false)
+  const [preview, setPreview] = useState<string>()
+  const previewPanel = useRef<HTMLDivElement>(null)
   const balance = rewardBalance(rewards)
   const selected = REWARD_CATALOG.filter((item) => (filter === 'all' ||
-    (filter === 'decor' ? item.slot !== 'theme' && item.slot !== 'avatar' : item.slot === filter)) &&
+    (filter === 'decor' ? !['theme', 'palette', 'avatar'].includes(item.slot) : item.slot === filter)) &&
     (!inventory || rewards.owned.includes(item.id)))
 
   return (
@@ -73,8 +79,12 @@ export function Room() {
         <span className="room-coins room-coins--large"><Sparkles size={19} aria-hidden /><strong>{balance}</strong><span>{t.points}</span></span>
       </header>
       <div className="room-dashboard">
-        <div className="room-preview">
-          <RoomScene />
+        <div className="room-preview" ref={previewPanel}>
+          <RoomScene preview={preview} />
+          {preview && <div className="room-preview__caption room-preview__try">
+            <span>{t.previewing(REWARD_CATALOG.find(item => item.id === preview)?.name[lang] ?? '')}</span>
+            <Button size="sm" onClick={() => setPreview(undefined)}>{t.closePreview}</Button>
+          </div>}
           <div className="room-preview__caption">
             <span>{t.earn(HABIT_REWARD, FOCUS_REWARD)}</span>
             <Button onClick={() => navigate('focus')}>{t.startFocus}</Button>
@@ -97,16 +107,29 @@ export function Room() {
               const active = rewards.equipped[item.slot] === item.id
               return (
                 <article className="room-item" key={item.id}>
-                  <span className="room-item__icon" aria-hidden>{item.icon}</span>
+                  <span className="room-item__icon" aria-hidden>
+                    {item.slot === 'theme' ? <img src={picture(item.id)} data-room-theme={item.id} alt="" loading="lazy" /> : item.icon}
+                  </span>
                   <div className="room-item__copy">
                     <h3>{item.name[lang]}</h3>
                     <p>{item.description[lang]}</p>
+                    {item.slot === 'theme' && <button type="button" className="link room-item__try" aria-pressed={preview === item.id}
+                      onClick={() => {
+                        if (preview === item.id) {
+                          setPreview(undefined)
+                          return
+                        }
+                        setPreview(item.id)
+                        if ((previewPanel.current?.getBoundingClientRect().top ?? 0) < 0) {
+                          previewPanel.current?.scrollIntoView({ block: 'start' })
+                        }
+                      }}>{t.preview}</button>}
                   </div>
                   {owned ? (
-                    <Button onClick={() => toggleReward(item.id)}>{active && <Check size={14} aria-hidden />}{active ? t.remove : t.equip}</Button>
+                    <Button onClick={() => { toggleReward(item.id); setPreview(undefined) }}>{active && <Check size={14} aria-hidden />}{active ? t.remove : t.equip}</Button>
                   ) : (
                     <Button disabled={balance < item.cost} aria-label={t.buy(item.name[lang], item.cost)} onClick={() => {
-                      if (buyReward(item.id)) toast(t.purchased(item.name[lang]))
+                      if (buyReward(item.id)) { setPreview(undefined); toast(t.purchased(item.name[lang])) }
                     }}><Sparkles size={14} aria-hidden />{item.cost}</Button>
                   )}
                 </article>

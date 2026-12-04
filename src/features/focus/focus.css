@@ -61,11 +61,11 @@
 .focus-layout .focus-icon { display: grid; width: 44px; place-items: center; color: var(--text-2); }
 .focus-modes {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s2);
   margin-top: var(--s4);
 }
-.focus-layout .focus-mode { display: grid; gap: var(--s1); place-content: center; }
+.focus-layout .focus-mode { display: grid; gap: var(--s1); place-content: center; text-align: center; line-height: 1.3; }
 .focus-mode span { color: var(--text-2); font-size: 11px; }
 .focus-layout .focus-mode[aria-pressed='true'] {
   border-color: var(--accent);
@@ -147,4 +147,5 @@
 .focus-extension p { color: var(--text-2); font-size: 13px; margin: var(--s2) 0; }
 .focus-extension a { display: inline-flex; min-height: 44px; align-items: center; gap: var(--s1); color: var(--accent); font-size: 13px; font-weight: 650; }
 @media (max-width: 720px) { .focus-layout { grid-template-columns: minmax(0, 1fr); } .focus-layout:fullscreen { align-content: start; } }
+@media (max-width: 520px) { .focus-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .focus-layout .focus-mode { font-size: 11px; padding-inline: 5px; } }
