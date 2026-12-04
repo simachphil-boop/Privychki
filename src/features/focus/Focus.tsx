@@ -2,32 +2,41 @@ import { ArrowUpRight, Clock3, Focus as FocusIcon, Maximize, Minimize, Pause, Pl
 import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import type { Lang } from '../../store/types'
 import { FOCUS_REWARD } from '../room/catalog'
+import { AppBlocker } from './AppBlocker'
 import { FOCUS_RESET_EVENT, FOCUS_STORAGE_KEY } from './storage'
+import {
+  clearStudyBreak, completeStudyWork, emptyStudyCycle, nextStudyBreak, readStudyCycle,
+  STUDY_LONG_BREAK, STUDY_SESSIONS, STUDY_SHORT_BREAK, STUDY_WORK_MINUTES, type StudyCycle,
+} from './study'
 import './focus.css'
 
 const MINUTE = 60_000
-const BREAK_MINUTES = 5
 const AWAY_BEFORE_REMINDER = 5_000
 const EXTENSION_URL = 'https://github.com/simachphil-boop/Privychki/tree/dayflow-room-focus/browser-extension'
-const modes = { quick: 10, pomodoro: 25, deep: 50 } as const
+const modes = { quick: 10, pomodoro: STUDY_WORK_MINUTES, deep: 50 } as const
 const modeIds = Object.keys(modes) as Mode[]
-const initialFocus = (): FocusState => ({ mode: 'pomodoro', reminder: false, session: null, history: [] })
+const initialFocus = (): FocusState => ({ mode: 'pomodoro', reminder: false, session: null, history: [], study: emptyStudyCycle() })
 
 type Mode = keyof typeof modes
 type Phase = 'ready' | 'running' | 'paused' | 'complete'
-type Session = { id: string; deadline: number | null; remaining: number; isBreak: boolean }
+type Session = { id: string; deadline: number | null; remaining: number; isBreak: boolean; breakMinutes?: number }
 type Completed = { id: string; minutes: number; completedAt: number }
-type FocusState = { mode: Mode; reminder: boolean; session: Session | null; history: Completed[] }
+type FocusState = { mode: Mode; reminder: boolean; session: Session | null; history: Completed[]; study: StudyCycle }
 type Notice = 'done' | 'breakDone' | 'returned' | 'unsaved' | 'fullscreenError'
 
 const words = {
   ru: {
     title: 'Фокус', description: 'Выбери одно дело и выдели на него время.',
-    modes: { quick: 'Быстрый старт', pomodoro: 'Помодоро', deep: 'Глубокая работа' },
+    modes: { quick: 'Быстрый старт', pomodoro: 'Учёба', deep: 'Глубокая работа' },
     duration: 'Длительность сессии', minute: 'мин',
     phases: { ready: 'Готово к старту', running: 'Сессия идёт', paused: 'Пауза', complete: 'Сессия завершена' },
     actions: { ready: 'Начать сессию', running: 'На паузу', paused: 'Продолжить', complete: 'Новая сессия' },
-    break: 'Перерыв', breakAction: 'Перерыв 5 мин', reset: 'Сбросить',
+    studyTitle: 'Цикл Помодоро',
+    studySchedule: `Работа по ${STUDY_WORK_MINUTES} мин · перерывы ${STUDY_SHORT_BREAK} и ${STUDY_LONG_BREAK} мин`,
+    studyProgress: (completed: number) => `Завершено ${completed} из ${STUDY_SESSIONS} сессий`,
+    shortBreak: 'Короткий перерыв', longBreak: 'Длинный перерыв',
+    breakAction: (minutes: number) => `Начать перерыв · ${minutes} мин`,
+    skipBreak: 'Пропустить перерыв', reset: 'Сбросить таймер',
     reminder: 'Напомнить о сессии при возврате на вкладку',
     fullscreen: 'На весь экран', exitFullscreen: 'Выйти из полноэкранного режима',
     today: 'Сегодня в фокусе', minutes: 'Минут работы', sessions: 'Сессий завершено',
@@ -45,11 +54,16 @@ const words = {
   },
   en: {
     title: 'Focus', description: 'Pick one task and set aside time for it.',
-    modes: { quick: 'Quick start', pomodoro: 'Pomodoro', deep: 'Deep work' },
+    modes: { quick: 'Quick start', pomodoro: 'Study', deep: 'Deep work' },
     duration: 'Session duration', minute: 'min',
     phases: { ready: 'Ready to start', running: 'In progress', paused: 'Paused', complete: 'Session complete' },
     actions: { ready: 'Start session', running: 'Pause', paused: 'Resume', complete: 'New session' },
-    break: 'Break', breakAction: '5 min break', reset: 'Reset',
+    studyTitle: 'Pomodoro cycle',
+    studySchedule: `${STUDY_WORK_MINUTES} min study · ${STUDY_SHORT_BREAK} and ${STUDY_LONG_BREAK} min breaks`,
+    studyProgress: (completed: number) => `${completed} of ${STUDY_SESSIONS} sessions complete`,
+    shortBreak: 'Short break', longBreak: 'Long break',
+    breakAction: (minutes: number) => `Start break · ${minutes} min`,
+    skipBreak: 'Skip break', reset: 'Reset timer',
     reminder: 'Remind me about my session when I return to this tab',
     fullscreen: 'Full screen', exitFullscreen: 'Exit full screen',
     today: 'Today in focus', minutes: 'Minutes of work', sessions: 'Sessions completed',
@@ -70,7 +84,10 @@ const words = {
 function readFocus(): FocusState | null {
   try {
     const value = JSON.parse(localStorage.getItem(FOCUS_STORAGE_KEY) ?? 'null') as FocusState | null
-    return value && modeIds.includes(value.mode) && Array.isArray(value.history) ? value : null
+    if (!value || !modeIds.includes(value.mode) || !Array.isArray(value.history)) return null
+    // Older versions offered a short break after a single finished Pomodoro.
+    const finishedOldPomodoro = value.mode === 'pomodoro' && value.session && !value.session.isBreak && getPhase(value.session) === 'complete'
+    return { ...value, study: readStudyCycle(value.study ?? (finishedOldPomodoro ? completeStudyWork(emptyStudyCycle()) : undefined)) }
   } catch {
     return null
   }
@@ -128,7 +145,7 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
       if (!session?.deadline || session.deadline > time) return
 
       const stored = readFocus()
-      if (stored && (stored.session?.id !== session.id || stored.session.deadline === null)) {
+      if (stored && (stored.session?.id !== session.id || stored.session.deadline !== session.deadline)) {
         updateState(stored)
         return
       }
@@ -137,8 +154,13 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
       const nextHistory = session.isBreak || history.some(entry => entry.id === session.id)
         ? history
         : [...history, { id: session.id, minutes: modes[active.mode], completedAt: session.deadline }]
+      let study = active.study
+      if (active.mode === 'pomodoro') {
+        if (session.isBreak) study = clearStudyBreak(study)
+        else if (nextHistory !== history) study = completeStudyWork(study)
+      }
       setNotice(session.isBreak ? 'breakDone' : 'done')
-      store({ ...active, session: completed, history: nextHistory })
+      store({ ...active, session: completed, history: nextHistory, study })
       if (!session.isBreak && nextHistory !== history) award(session.id)
     }
     function onReset() {
@@ -185,13 +207,13 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     }
   }, [])
 
-  function start(isBreak = false) {
+  function start(breakMinutes = 0) {
     const time = Date.now()
-    const duration = (isBreak ? BREAK_MINUTES : modes[state.mode]) * MINUTE
+    const duration = (breakMinutes || modes[state.mode]) * MINUTE
     const id = globalThis.crypto?.randomUUID?.() ?? `focus-${time}-${Math.random()}`
     setNow(time)
     setNotice(null)
-    store({ ...state, session: { id, deadline: time + duration, remaining: duration, isBreak } })
+    store({ ...state, session: { id, deadline: time + duration, remaining: duration, isBreak: breakMinutes > 0, breakMinutes } })
   }
 
   function toggle() {
@@ -214,6 +236,11 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     store({ ...state, session: null })
   }
 
+  function skipStudyBreak() {
+    setNotice(null)
+    store({ ...state, session: null, study: clearStudyBreak(state.study) })
+  }
+
   async function toggleFullscreen() {
     try {
       if (fullscreen) await document.exitFullscreen()
@@ -223,8 +250,14 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
     }
   }
 
-  const isBreak = Boolean(state.session?.isBreak)
-  const duration = (isBreak ? BREAK_MINUTES : modes[state.mode]) * MINUTE
+  const { session, study } = state
+  const breakMinutes = session?.isBreak ? session.breakMinutes ?? STUDY_SHORT_BREAK : 0
+  const offeredBreak = state.mode === 'pomodoro' && (phase === 'ready' || phase === 'complete') ? nextStudyBreak(study) : 0
+  const duration = (breakMinutes || modes[state.mode]) * MINUTE
+  const workDeadline = session && !session.isBreak && phase === 'running' ? session.deadline : null
+  const phaseLabel = breakMinutes && phase === 'running'
+    ? (breakMinutes === STUDY_LONG_BREAK ? t.longBreak : t.shortBreak)
+    : t.phases[phase]
   const remaining = getRemaining(state, now)
   const progress = { '--focus-progress': `${Math.max(0, 100 - remaining / duration * 100)}%` } as CSSProperties
   const today = new Date(now).toDateString()
@@ -253,16 +286,33 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
               </button>
             ))}
           </div>
+          {state.mode === 'pomodoro' && (
+            <section className="focus-cycle" aria-label={t.studyTitle}>
+              <div><h2>{t.studyTitle}</h2><p>{t.studySchedule}</p></div>
+              <div className="focus-cycle-progress">
+                <span>{t.studyProgress(study.completed)}</span>
+                <div className="focus-cycle-segments" aria-hidden="true">
+                  {Array.from({ length: STUDY_SESSIONS }, (_, index) => <span key={index} data-completed={index < study.completed} />)}
+                </div>
+              </div>
+            </section>
+          )}
           <div className="focus-dial" style={progress}>
             <div className="focus-dial-inner">
-              <strong role="timer">{asClock(remaining)}</strong><span role="status">{isBreak && phase === 'running' ? t.break : t.phases[phase]}</span>
+              <strong role="timer">{asClock(remaining)}</strong><span role="status">{phaseLabel}</span>
             </div>
           </div>
           <div className="focus-actions">
-            <button type="button" className="focus-primary" onClick={toggle}><ActionIcon size={16} aria-hidden />{t.actions[phase]}</button>
-            <button type="button" className="focus-secondary" onClick={reset} disabled={phase === 'ready'}><RotateCcw size={15} aria-hidden />{t.reset}</button>
-            {phase === 'complete' && state.mode === 'pomodoro' && !isBreak && (
-              <button type="button" className="focus-secondary" onClick={() => start(true)}>{t.breakAction}</button>
+            {offeredBreak ? (
+              <>
+                <button type="button" className="focus-primary" onClick={() => start(offeredBreak)}><Play size={16} aria-hidden />{t.breakAction(offeredBreak)}</button>
+                <button type="button" className="focus-secondary" onClick={skipStudyBreak}>{t.skipBreak}</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="focus-primary" onClick={toggle}><ActionIcon size={16} aria-hidden />{t.actions[phase]}</button>
+                <button type="button" className="focus-secondary" onClick={reset} disabled={phase === 'ready'}><RotateCcw size={15} aria-hidden />{t.reset}</button>
+              </>
             )}
           </div>
           <label className="focus-reminder">
@@ -272,6 +322,7 @@ export default function Focus({ lang, onComplete }: { lang: Lang; onComplete: (i
           <p className="focus-notice" role="status">{notice && t.notice[notice]}</p>
         </div>
         <aside className="focus-aside">
+          <AppBlocker lang={lang} workDeadline={workDeadline} />
           <div className="focus-card focus-stats">
             <div className="focus-stats-title"><Clock3 size={18} aria-hidden /><h2>{t.today}</h2></div>
             <dl><div><dt>{t.minutes}</dt><dd>{todaySessions.reduce((total, entry) => total + entry.minutes, 0)}</dd></div><div><dt>{t.sessions}</dt><dd>{todaySessions.length}</dd></div></dl>

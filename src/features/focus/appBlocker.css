@@ -1,0 +1,11 @@
+.app-blocker { display: grid; gap: var(--s3); }
+.app-blocker h2 { display: flex; align-items: center; gap: var(--s2); font-size: 15px; font-weight: 680; }
+.app-blocker h2 svg { color: var(--accent); flex: none; }
+.app-blocker p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.app-blocker button { display: flex; align-items: center; justify-content: center; gap: var(--s2); }
+.app-blocker__switch,.app-blocker__list label { display: flex; align-items: center; gap: var(--s2); min-height: 40px; font-size: 13px; }
+.app-blocker input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
+.app-blocker summary { cursor: pointer; color: var(--accent); font-size: 13px; padding: 8px 0; }
+.app-blocker__list { max-height: 250px; overflow: auto; }
+.app-blocker__list label { padding: 0 3px; border-bottom: 1px solid var(--line); }
+.app-blocker [role='alert'] { color: var(--danger); }

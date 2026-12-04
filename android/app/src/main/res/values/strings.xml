@@ -4,4 +4,7 @@
     <string name="title_activity_main">Dayflow</string>
     <string name="package_name">app.dayflow.tracker</string>
     <string name="custom_url_scheme">app.dayflow.tracker</string>
+    <string name="focus_block_service">Dayflow distraction blocker</string>
+    <string name="focus_block_description">During a focus timer, Dayflow returns you to the Home screen when you open a selected app. This service checks only the app identifier. Pause the timer in Dayflow or turn off this service here to stop blocking.</string>
+    <string name="focus_block_notice">This app is paused. Open Dayflow to stop blocking.</string>
 </resources>

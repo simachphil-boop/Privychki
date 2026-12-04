@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="focus_block_service">Dayflow: блокировка отвлечений</string>
+    <string name="focus_block_description">Во время таймера Dayflow возвращает тебя на главный экран при открытии выбранного приложения. Сервис проверяет только идентификатор приложения. Поставь таймер на паузу в Dayflow или выключи сервис здесь, чтобы снять блокировку.</string>
+    <string name="focus_block_notice">Пауза для этого приложения. Открой Dayflow, чтобы остановить блокировку.</string>
+</resources>

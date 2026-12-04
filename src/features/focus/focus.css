@@ -73,6 +73,22 @@
   color: var(--accent);
   opacity: 1;
 }
+.focus-cycle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s3);
+  margin-top: var(--s4);
+  border-radius: var(--r-lg);
+  padding: var(--s3);
+  background: var(--surface-2);
+}
+.focus-cycle h2 { font-size: 15px; }
+.focus-cycle p, .focus-cycle-progress { color: var(--text-2); font-size: 12px; }
+.focus-cycle-segments { display: flex; gap: var(--s1); margin-top: var(--s1); }
+.focus-cycle-segments span { width: 23px; height: 5px; border-radius: 999px; background: var(--fill-2); }
+.focus-cycle-segments span[data-completed='true'] { background: var(--accent); }
 .focus-dial {
   display: grid;
   place-items: center;
