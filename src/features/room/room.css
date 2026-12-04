@@ -1,4 +1,4 @@
-.room-page,.today-page{max-width:1180px}
+.page.room-page,.page.today-page{max-width:1180px}
 .room-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:24px}
 .room-header .page-header__title,.today-page .page-header__title{font-size:clamp(35px,5vw,56px);line-height:1.04;letter-spacing:-.043em}
 .room-header .page-header__status{max-width:55ch}

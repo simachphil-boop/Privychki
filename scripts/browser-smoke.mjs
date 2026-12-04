@@ -55,6 +55,8 @@ try {
   await page.goto(origin + '#/room')
   await page.locator('.room-coins--large').getByText('22', { exact: true }).waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Room fits a narrow viewport')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  assert.ok(await page.locator('.room-page').evaluate(el => el.clientWidth > 900), 'Room uses the available space on desktop')
   assert.deepEqual(errors, [], 'Browser emitted no uncaught errors')
   console.log('Browser smoke passed: onboarding, habit reward, room image, purchase, saved color layers, stopwatch reward and mobile layout.')
 } finally {
