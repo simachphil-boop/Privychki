@@ -230,7 +230,7 @@ export function listBackups(): Backup[] {
 
 const hasContent = (d: AppData) =>
   d.habits.length + d.tasks.length + d.goals.length + d.reminders.length + d.rewards.owned.length > 0
-  || Object.keys(d.rewards.habitClaims).length + Object.keys(d.rewards.focusClaims).length > 0
+  || Object.keys(d.rewards.habitClaims).length + Object.keys(d.rewards.focusClaims).length + Object.keys(d.rewards.roomColors).length > 0
 
 /** Keeps one snapshot per day, the newest few only. Avatars are left out to save space. */
 export function saveBackup(data: AppData, force = false): boolean {

@@ -53,11 +53,25 @@ final class FocusBlocking {
     }
 
     static void configure(Context context, boolean enabled, Set<String> selected) {
-        selected.retainAll(apps(context).keySet());
+        if (!selected.isEmpty()) selected.retainAll(apps(context).keySet());
+        saveSelection(context, enabled, selected);
+    }
+
+    static void reconcileSelection(Context context) {
+        Set<String> selected = new HashSet<>(selected(context));
+        if (!selected.isEmpty() && selected.retainAll(apps(context).keySet())) {
+            saveSelection(context, enabled(context), selected);
+        } else if (selected.isEmpty() && enabled(context)) {
+            saveSelection(context, false, selected);
+        }
+    }
+
+    private static void saveSelection(Context context, boolean enabled, Set<String> selected) {
+        boolean active = enabled && !selected.isEmpty();
         SharedPreferences.Editor changes = preferences(context).edit()
-            .putBoolean("enabled", enabled)
+            .putBoolean("enabled", active)
             .putStringSet("selected", selected);
-        if (!enabled || selected.isEmpty()) clearDeadline(changes);
+        if (!active) clearDeadline(changes);
         changes.apply();
     }
 

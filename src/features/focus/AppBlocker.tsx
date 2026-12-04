@@ -2,7 +2,8 @@ import { App } from '@capacitor/app'
 import { ExternalLink, ShieldCheck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '../../store/types'
-import { hasNativeBlocker, nativeBlocker, type BlockerState, type LaunchableApp } from './appBlockerNative'
+import { hasNativeBlocker, nativeBlocker, withNativeBlocker, type BlockerState, type LaunchableApp } from './appBlockerNative'
+import { FOCUS_RESET_EVENT } from './storage'
 import './appBlocker.css'
 
 const copy = {
@@ -43,13 +44,11 @@ export function AppBlocker({ lang, workDeadline }: { lang: Lang; workDeadline: n
   const [apps, setApps] = useState<LaunchableApp[]>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const queue = useRef(Promise.resolve())
   const deadline = useRef(workDeadline)
   deadline.current = workDeadline
 
   function enqueue(run: () => Promise<void>) {
-    queue.current = queue.current.then(run).catch(() => setError(true))
-    return queue.current
+    return withNativeBlocker(run).catch(() => setError(true))
   }
 
   useEffect(() => {
@@ -63,8 +62,10 @@ export function AppBlocker({ lang, workDeadline }: { lang: Lang; workDeadline: n
     })
     void refresh()
     const listener = App.addListener('resume', refresh)
+    window.addEventListener(FOCUS_RESET_EVENT, refresh)
     return () => {
       cancelled = true
+      window.removeEventListener(FOCUS_RESET_EVENT, refresh)
       void listener.then((handle) => handle.remove()).catch(() => {})
     }
   }, [supported])
@@ -82,8 +83,7 @@ export function AppBlocker({ lang, workDeadline }: { lang: Lang; workDeadline: n
   function configure(next: Pick<BlockerState, 'enabled' | 'selected'>) {
     setBusy(true)
     void enqueue(async () => {
-      await nativeBlocker.configure(next)
-      const current = await nativeBlocker.getState()
+      const current = await nativeBlocker.configure(next)
       await nativeBlocker.setDeadline({ deadline: current.enabled && current.permission && current.selected.length ? deadline.current : null })
       setState(current)
       setError(false)
@@ -93,8 +93,10 @@ export function AppBlocker({ lang, workDeadline }: { lang: Lang; workDeadline: n
   function loadApps() {
     setBusy(true)
     void enqueue(async () => {
-      const result = await nativeBlocker.listApps()
-      setApps(result.apps)
+      const { apps } = await nativeBlocker.listApps()
+      const current = await nativeBlocker.getState()
+      setApps(apps)
+      setState(current)
       setError(false)
     }).finally(() => setBusy(false))
   }
@@ -120,7 +122,7 @@ export function AppBlocker({ lang, workDeadline }: { lang: Lang; workDeadline: n
                   onChange={(event) => configure({ enabled: event.currentTarget.checked, selected: state.selected })} />
                 {t.enable}
               </label>
-              <details onToggle={(event) => { if (event.currentTarget.open && !apps) loadApps() }}>
+              <details onToggle={(event) => { if (event.currentTarget.open) loadApps() }}>
                 <summary>{t.choose} · {t.selected(state.selected.length)}</summary>
                 <div className="app-blocker__list" role="group" aria-label={t.apps} aria-busy={busy}>
                   {apps?.length === 0 && <p>{t.empty}</p>}

@@ -1,3 +1,4 @@
+import { readRoomColors, type RoomColors } from '../features/room/design'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { resetFocus } from '../features/focus/storage'
@@ -66,6 +67,7 @@ interface Actions {
   updateGoal(id: string, patch: Partial<Goal>): void
   deleteGoal(id: string): void
 
+  setRoomColors(colors: RoomColors): void
   claimFocusReward(sessionId: string, points?: number): void
   buyReward(id: string): boolean
   toggleReward(id: string): void
@@ -156,6 +158,8 @@ export const useStore = create<Store>()(
           goals: s.goals.filter((g) => g.id !== id),
           tasks: s.tasks.map((t) => (t.goalId === id ? { ...t, goalId: null } : t)),
         })),
+
+      setRoomColors: (colors) => set((s) => ({ rewards: { ...s.rewards, roomColors: readRoomColors(colors) } })),
 
       claimFocusReward(sessionId, points) {
         if (points !== undefined && (!Number.isInteger(points) || points < 1 || points > 240)) return

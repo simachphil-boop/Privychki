@@ -1,3 +1,5 @@
+import type { RoomColors } from '../features/room/design'
+
 /** Calendar day in local time, formatted as YYYY-MM-DD. Sorts lexicographically. */
 export type DateKey = string
 /** Wall-clock time, formatted as HH:MM (24h). */
@@ -169,6 +171,7 @@ export interface Rewards {
   focusClaims: Record<string, true | number>
   owned: string[]
   equipped: Partial<Record<RewardSlot, string>>
+  roomColors: RoomColors
 }
 
 /** Everything that is persisted and exported. */

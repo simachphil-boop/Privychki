@@ -60,12 +60,12 @@
 .focus-layout button:disabled { cursor: default; opacity: .6; }
 .focus-layout .focus-icon { display: grid; width: 44px; place-items: center; color: var(--text-2); }
 .focus-modes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
   margin-top: var(--s4);
 }
-.focus-layout .focus-mode { display: grid; gap: var(--s1); place-content: center; text-align: center; line-height: 1.3; }
+.focus-layout .focus-mode { flex: 1 1 102px; display: grid; gap: var(--s1); place-content: center; text-align: center; line-height: 1.3; }
 .focus-mode span { color: var(--text-2); font-size: 11px; }
 .focus-layout .focus-mode[aria-pressed='true'] {
   border-color: var(--accent);
@@ -89,6 +89,22 @@
 .focus-cycle-segments { display: flex; gap: var(--s1); margin-top: var(--s1); }
 .focus-cycle-segments span { width: 23px; height: 5px; border-radius: 999px; background: var(--fill-2); }
 .focus-cycle-segments span[data-completed='true'] { background: var(--accent); }
+.focus-rhythm {
+  display: grid;
+  gap: var(--s2);
+  margin-top: var(--s4);
+}
+.focus-rhythm ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.focus-rhythm li { border-radius: var(--r-md); padding: var(--s2) var(--s3); background: var(--surface-2); color: var(--text-2); font-size: 13px; }
+.focus-rhythm li[aria-current='step'] { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+.focus-rhythm a { justify-self: start; display: inline-flex; align-items: center; gap: var(--s1); min-height: 32px; color: var(--text-2); font-size: 12px; }
 .focus-dial {
   display: grid;
   place-items: center;
@@ -147,5 +163,4 @@
 .focus-extension p { color: var(--text-2); font-size: 13px; margin: var(--s2) 0; }
 .focus-extension a { display: inline-flex; min-height: 44px; align-items: center; gap: var(--s1); color: var(--accent); font-size: 13px; font-weight: 650; }
 @media (max-width: 720px) { .focus-layout { grid-template-columns: minmax(0, 1fr); } .focus-layout:fullscreen { align-content: start; } }
-@media (max-width: 520px) { .focus-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 380px) { .focus-layout .focus-mode { font-size: 11px; padding-inline: 5px; } }

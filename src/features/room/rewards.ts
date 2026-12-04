@@ -2,12 +2,14 @@ import { isValidKey, todayKey } from '../../lib/dates'
 import { isDone } from '../../lib/schedule'
 import type { DateKey, Habit, Logs, Rewards } from '../../store/types'
 import { REWARD_CATALOG } from './catalog'
+import { readRoomColors } from './design'
 
 export const emptyRewards = (): Rewards => ({
   habitClaims: {},
   focusClaims: {},
   owned: [],
   equipped: {},
+  roomColors: {},
 })
 
 export const habitClaimKey = (habitId: string, date: DateKey): string => JSON.stringify([habitId, date])
@@ -51,5 +53,6 @@ export function restoreRewards(value: unknown, habits: Habit[], logs: Logs): Rew
     )) : {},
     owned: owned.map((item) => item.id),
     equipped,
+    roomColors: readRoomColors(value.roomColors),
   }
 }

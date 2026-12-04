@@ -3,6 +3,7 @@ import { parseImport, serialize } from '../../lib/backup'
 import { addDays, todayKey } from '../../lib/dates'
 import { emptyData, getData, useStore } from '../../store/store'
 import { FOCUS_REWARD, HABIT_REWARD, STARTING_POINTS, rewardBalance } from './catalog'
+import { ROOM_PRESETS, ROOM_LAYERS, ROOM_SWATCHES } from './design'
 import { habitClaimKey } from './rewards'
 
 vi.hoisted(() => {
@@ -79,6 +80,16 @@ describe('room rewards', () => {
     expect(imported.rewards.focusClaims).toEqual({ timer: true, stopwatch: 185 })
     expect(imported.rewards.equipped).toEqual({ theme: 'zen', palette: 'amber', rug: 'rug-sage' })
     expect(rewardBalance(imported.rewards)).toBe(balance())
+  })
+
+  it('saves independent color layers and discards invalid imported values', () => {
+    store().setRoomColors({ ...ROOM_PRESETS.forest, cushion: 'unsafe-css' })
+    const restored = parseImport(serialize(getData()))
+    expect(restored.rewards.roomColors.ambience).toBe(ROOM_PRESETS.forest.ambience)
+    expect(restored.rewards.roomColors.cushion).toBeUndefined()
+    expect(Object.keys(restored.rewards.roomColors)).toHaveLength(6)
+    expect((new Set(ROOM_SWATCHES).size + 1) ** ROOM_LAYERS.length).toBe(6_103_515_625)
+    expect(balance()).toBe(STARTING_POINTS)
   })
 
   it('round-trips reward data and seeds existing completed logs from old exports', () => {

@@ -18,6 +18,7 @@ import org.json.JSONObject;
 public class FocusBlockerPlugin extends Plugin {
     @PluginMethod
     public void getState(PluginCall call) {
+        FocusBlocking.reconcileSelection(getContext());
         call.resolve(state());
     }
 

@@ -1,11 +1,13 @@
 import { ArrowUpRight, Check, House, Sparkles, Timer } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useLang, useT } from '../../lib/i18n'
 import { navigate } from '../../lib/router'
 import { useStore } from '../../store/store'
 import { useUi } from '../../store/ui'
 import { Button, cx } from '../../ui/kit'
 import { FOCUS_REWARD, HABIT_REWARD, REWARD_CATALOG, rewardBalance } from './catalog'
+import { ROOM_LAYERS } from './design'
+import { RoomEditor } from './RoomEditor'
 import roomPicture from './room.webp'
 import studioPicture from './studio.webp'
 import './room.css'
@@ -20,6 +22,7 @@ function RoomScene({ compact = false, preview }: { compact?: boolean; preview?: 
   const t = useT().room
   const lang = useLang()
   const equipped = useStore((s) => s.rewards.equipped)
+  const colors = useStore((s) => s.rewards.roomColors)
   const decorations = REWARD_CATALOG.flatMap((item) =>
     item.position && equipped[item.slot] === item.id ? [{ item, position: item.position }] : [])
   const theme = preview ?? equipped.theme ?? ''
@@ -27,6 +30,9 @@ function RoomScene({ compact = false, preview }: { compact?: boolean; preview?: 
   return (
     <figure className={cx('room-scene', compact && 'room-scene--compact')} data-room-theme={theme} data-room-palette={equipped.palette}>
       <img src={picture(theme)} alt={t.scene} width="1200" height="800" />
+      {ROOM_LAYERS.map(layer => colors[layer] && (
+        <span key={layer} className="room-layer" data-layer={layer} aria-hidden style={{ '--layer-color': colors[layer] } as CSSProperties} />
+      ))}
       {decorations.map(({ item, position }) => (
         <span key={item.id} className="room-scene__decoration" data-decor={item.slot} data-item={item.id} style={{ left: position[0] + '%', top: position[1] + '%' }} role="img" aria-label={item.name[lang]}>{item.slot !== 'rug' && item.icon}</span>
       ))}
@@ -89,6 +95,7 @@ export function Room() {
             <span>{t.earn(HABIT_REWARD, FOCUS_REWARD)}</span>
             <Button onClick={() => navigate('focus')}>{t.startFocus}</Button>
           </div>
+          <RoomEditor />
         </div>
         <section className="room-shop" aria-labelledby="room-shop-title">
           <div className="room-shop__head">

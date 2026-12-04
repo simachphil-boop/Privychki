@@ -41,6 +41,13 @@ jobs:
       - name: Build web app
         run: npm run build
 
+      - name: Smoke-test the built app in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dayflow-smoke" --no-save playwright@1.62.1
+          export DAYFLOW_PLAYWRIGHT_PATH="$RUNNER_TEMP/dayflow-smoke/node_modules/playwright"
+          export CHROME_BIN="$(command -v google-chrome)"
+          node scripts/browser-smoke.mjs
+
       - name: Copy web app into the Android project
         run: npx cap sync android
 
@@ -50,11 +57,26 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Dayflow.apk
+      - name: Verify the APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Dayflow.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --verbose --print-certs Dayflow.apk
+          "${apksigner%/*}/aapt" dump badging Dayflow.apk > apk-badging.txt
+          grep -F "package: name='app.dayflow.tracker'" apk-badging.txt
+          "${apksigner%/*}/aapt" dump xmltree Dayflow.apk AndroidManifest.xml > apk-manifest.txt
+          grep -F 'app.dayflow.tracker.FocusAccessibilityService' apk-manifest.txt
+          "${apksigner%/*}/aapt" dump xmltree Dayflow.apk res/xml/focus_accessibility.xml > apk-focus-service.txt
+          grep -E 'android:canRetrieveWindowContent.*0x0$' apk-focus-service.txt
+          unzip -tq Dayflow.apk
+          unzip -Z -1 Dayflow.apk > apk-files.txt
+          grep -Fx 'assets/public/index.html' apk-files.txt
+          sha256sum Dayflow.apk > Dayflow.apk.sha256
 
       - uses: actions/upload-artifact@v4
         with:
           name: Dayflow-apk
-          path: Dayflow.apk
+          path: |
+            Dayflow.apk
+            Dayflow.apk.sha256
           if-no-files-found: error
