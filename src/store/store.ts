@@ -1,3 +1,4 @@
+import { readCharacter } from '../features/avatar/design'
 import { readRoomColors, type RoomColors } from '../features/room/design'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
@@ -222,6 +223,7 @@ export const useStore = create<Store>()(
           settings: {
             ...d,
             ...p.settings,
+            character: readCharacter(p.settings?.character),
             notifications: { ...d.notifications, ...p.settings?.notifications },
             taskView: { ...d.taskView, ...p.settings?.taskView },
           },

@@ -32,7 +32,7 @@
 
 .tabbar__inner {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   width: 100%;
   max-width: 560px;
   height: var(--nav-h);
@@ -64,6 +64,41 @@
 .tab:active svg {
   transform: scale(0.9);
 }
+
+.tab--secondary { display: none; }
+
+.tab-more { display: flex; position: relative; }
+.tab-more > .tab { flex: 1; }
+
+.tab-more__links {
+  position: absolute;
+  right: max(8px, calc(50% - 78px));
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 2px;
+  min-width: 162px;
+  padding: 5px;
+  background: var(--surface);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-pop);
+}
+
+.tab-more__link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: var(--r-sm);
+  padding: 6px 9px;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+}
+
+.tab-more__link:hover { background: var(--fill); }
+.tab-more__link.is-on { background: var(--accent-soft); color: var(--accent); }
 
 .brand {
   display: none;
@@ -1040,6 +1075,9 @@ input[type='time']::-webkit-calendar-picker-indicator {
     line-height: 20px;
     color: var(--text-2);
   }
+
+  .tab--secondary { display: flex; }
+  .tab-more { display: none; }
 
   .tab:hover {
     background: var(--fill);

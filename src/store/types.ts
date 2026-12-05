@@ -1,3 +1,4 @@
+import type { Character } from '../features/avatar/design'
 import type { RoomColors } from '../features/room/design'
 
 /** Calendar day in local time, formatted as YYYY-MM-DD. Sorts lexicographically. */
@@ -62,6 +63,8 @@ export interface Habit {
   checklist: ChecklistItem[]
   schedule: Schedule
   reminderTime: TimeStr | null
+  /** Include this habit in the Android home-screen reminder widget. */
+  showInWidget?: boolean
   startDate: DateKey
   /** Optional goal: number of completions the user is working towards. */
   goalCount: number | null
@@ -145,6 +148,7 @@ export interface Settings {
   name: string
   /** Data URL of a square, downscaled photo. */
   avatar: string | null
+  character?: Character
   theme: ThemePref
   lang: Lang
   /** 0 = Sunday, 1 = Monday. */

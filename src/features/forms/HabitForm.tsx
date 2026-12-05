@@ -10,7 +10,25 @@ import { toast, useUi } from '../../store/ui'
 import { HABIT_ICONS, habitIcon } from '../../ui/icons'
 import { Button, Chip, Row, Segmented, Stepper, Switch, cx, tint } from '../../ui/kit'
 import { useSheetClose } from '../../ui/Sheet'
+import { hasNativeHabitWidget, pinHabitWidget } from '../widget/nativeWidget'
 import { CategoryChips, ColorDots, Field, ListEditor } from './parts'
+
+const widgetText = {
+  ru: {
+    title: 'На главном экране',
+    hint: 'Аватар на виджете меняет выражение, когда привычка ждёт отметки или выполнена.',
+    pin: 'Сохранить и добавить виджет',
+    otherPlatform: 'Виджет работает в Dayflow для Android.',
+    guide: 'На главном экране зажми свободное место и выбери «Виджеты» → Dayflow.',
+  },
+  en: {
+    title: 'Home screen widget',
+    hint: 'The widget character changes expression when this habit is due or complete.',
+    pin: 'Save and add widget',
+    otherPlatform: 'The widget works in Dayflow for Android.',
+    guide: 'Touch and hold an empty spot on your home screen, then choose Widgets → Dayflow.',
+  },
+} as const
 
 const TYPES: HabitType[] = ['boolean', 'numeric', 'duration', 'checklist']
 const KINDS: Schedule['kind'][] = ['daily', 'weekdays', 'perWeek', 'perMonth', 'interval']
@@ -34,6 +52,8 @@ const defaultSchedule = (kind: Schedule['kind']): Schedule => {
 export function HabitForm({ id }: { id?: string }) {
   const t = useT()
   const lang = useLang()
+  const widget = widgetText[lang]
+  const canPinWidget = hasNativeHabitWidget()
   const close = useSheetClose()
   const today = useToday((s) => s.today)
   const weekStart = useStore((s) => s.settings.weekStart)
@@ -65,7 +85,7 @@ export function HabitForm({ id }: { id?: string }) {
   const setType = (type: HabitType) =>
     set({ type, target: type === 'numeric' ? (draft.type === 'numeric' ? draft.target : 8) : type === 'duration' ? (draft.type === 'duration' ? draft.target : 30) : 1 })
 
-  const submit = () => {
+  const submit = (pinWidget = false) => {
     setTouched(true)
     if (invalid) return
     const clean: HabitInput = {
@@ -81,6 +101,11 @@ export function HabitForm({ id }: { id?: string }) {
       toast(t.habit.added)
     }
     close()
+    if (pinWidget) {
+      void pinHabitWidget().then(requested => {
+        if (!requested) toast(widget.guide)
+      }).catch(() => toast(widget.guide))
+    }
   }
 
   return (
@@ -206,6 +231,14 @@ export function HabitForm({ id }: { id?: string }) {
             )}
             <Switch checked={draft.reminderTime !== null} onChange={(on) => set({ reminderTime: on ? '09:00' : null })} label={t.habit.reminder} />
           </Row>
+          <Row label={widget.title} hint={canPinWidget ? widget.hint : widget.otherPlatform}>
+            <Switch checked={draft.showInWidget === true} onChange={(on) => set({ showInWidget: on })} label={widget.title} />
+          </Row>
+          {canPinWidget && draft.showInWidget && (
+            <Row label={widget.guide} stack>
+              <Button size="sm" onClick={() => submit(true)}>{widget.pin}</Button>
+            </Row>
+          )}
           <Row label={t.habit.startDate}>
             <input type="date" required className="input input--inline" aria-label={t.habit.startDate} value={draft.startDate} onChange={(e) => e.target.value && set({ startDate: e.target.value })} />
           </Row>

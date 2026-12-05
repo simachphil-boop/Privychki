@@ -32,7 +32,7 @@ export const ru = {
     tomorrow: 'Завтра',
     all: 'Все',
   },
-  nav: { label: 'Разделы', today: 'Сегодня', habits: 'Привычки', calendar: 'Календарь', stats: 'Статистика', room: 'Комната', focus: 'Фокус', profile: 'Профиль' },
+  nav: { label: 'Разделы', today: 'Сегодня', tasks: 'Задачи', more: 'Ещё', habits: 'Привычки', calendar: 'Календарь', stats: 'Статистика', room: 'Комната', focus: 'Фокус', profile: 'Профиль' },
 
   room: {
     title: 'Моя комната', subtitle: 'Обустраивай свой уголок за очки привычек и фокуса.',
@@ -59,15 +59,18 @@ export const ru = {
   colors: { clay: 'Терракота', ochre: 'Охра', olive: 'Олива', pine: 'Хвоя', teal: 'Морская волна', blue: 'Синий', plum: 'Слива', graphite: 'Графит' },
   create: { title: 'Создать', kinds: { task: 'Задача', habit: 'Привычка', reminder: 'Напоминание', goal: 'Цель' } },
   today: {
-    greeting: { night: 'Доброй ночи', morning: 'Доброе утро', day: 'Добрый день', evening: 'Добрый вечер' },
+    plan: 'План дня',
+    allTasks: 'Все задачи',
+    noTasks: 'На этот день задач нет.',
+    progress: (done: number, total: number) => `Выполнено ${done} из ${total}`,
     nothingPlanned: 'На этот день пока ничего не запланировано.',
     allDone: 'Всё запланированное выполнено.',
     left: (habits: number, tasks: number) =>
       `Осталось: ${[habits > 0 && `${habits} ${habitsWord(habits)}`, tasks > 0 && `${tasks} ${tasksWord(tasks)}`].filter(Boolean).join(' и ')}.`,
-    backToToday: '← К сегодняшнему дню',
     week: 'Дни недели',
     overview: 'Прогресс дня',
   },
+  tasksPage: { overdue: 'Просрочено', empty: 'Задач пока нет.' },
   day: {
     habits: 'Привычки',
     tasks: 'Задачи',

@@ -1,111 +1,117 @@
-import { Search } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Bell, ChevronRight, Plus, Search } from 'lucide-react'
+import { useState } from 'react'
 import { weekKeys, weekdayOf } from '../../lib/dates'
-import { fmtDay, weekdayLabel } from '../../lib/format'
+import { fmtDay, fmtTime, weekdayLabel } from '../../lib/format'
 import { useLang, useT } from '../../lib/i18n'
 import { navigate } from '../../lib/router'
-import { dayProgress } from '../../lib/select'
+import { doneOn } from '../../lib/schedule'
+import { habitsOn, overdueTasks, remindersOn, sortTasks, tasksOn } from '../../lib/select'
 import { useStore, useToday } from '../../store/store'
-import type { DateKey } from '../../store/types'
 import { useUi } from '../../store/ui'
-import { Avatar, IconButton, ProgressBar, ProgressRing, cx } from '../../ui/kit'
-import { TodayModes } from '../room/Room'
-import { DayAgenda } from '../day/DayAgenda'
+import { Avatar, IconButton, ProgressBar, SectionHead, cx } from '../../ui/kit'
+import { HabitRow } from '../day/HabitRow'
+import { TaskRow } from '../day/TaskRow'
+import './today.css'
 
-function useDayProgress(date: DateKey) {
-  const habits = useStore((s) => s.habits)
-  const logs = useStore((s) => s.logs)
-  const tasks = useStore((s) => s.tasks)
-  const settings = useStore((s) => s.settings)
-  return useMemo(() => dayProgress({ habits, logs, tasks, settings }, date), [habits, logs, tasks, settings, date])
-}
-
-function WeekDay({ date, selected, onSelect }: { date: DateKey; selected: boolean; onSelect: () => void }) {
-  const lang = useLang()
-  const today = useToday((s) => s.today)
-  const p = useDayProgress(date)
-  return (
-    <button type="button" className={cx('wday', selected && 'is-selected', date === today && 'is-today')} aria-pressed={selected} aria-label={fmtDay(date, lang, 'full')} onClick={onSelect}>
-      <span className="wday__name">{weekdayLabel(weekdayOf(date), lang, 'short')}</span>
-      <span className="wday__num num">{Number(date.slice(8))}</span>
-      <span className="wday__bar">{p.rate !== null && date <= today && <span style={{ transform: `scaleX(${p.rate})` }} />}</span>
-    </button>
-  )
-}
+const TASK_PREVIEW_LIMIT = 3
 
 export function Today() {
   const t = useT()
   const lang = useLang()
-  const today = useToday((s) => s.today)
-  const name = useStore((s) => s.settings.name)
-  const weekStart = useStore((s) => s.settings.weekStart)
-  const [date, setDate] = useState(today)
-  useEffect(() => {
-    setDate(today)
-  }, [today])
-  const p = useDayProgress(date)
-  const setFocusDate = useUi((s) => s.setFocusDate)
-  useEffect(() => {
-    setFocusDate(date)
-    return () => setFocusDate(null)
-  }, [date, setFocusDate])
+  const today = useToday(s => s.today)
+  const habits = useStore(s => s.habits)
+  const logs = useStore(s => s.logs)
+  const tasks = useStore(s => s.tasks)
+  const reminders = useStore(s => s.reminders)
+  const settings = useStore(s => s.settings)
+  const openSheet = useUi(s => s.openSheet)
+  const [picked, setPicked] = useState<{ day: string; selected: string }>()
+  const date = picked?.day === today ? picked.selected : today
   const isToday = date === today
-
-  const hour = new Date().getHours()
-  const greeting = t.today.greeting[hour < 5 ? 'night' : hour < 12 ? 'morning' : hour < 18 ? 'day' : 'evening']
-  const left = p.habitsTotal - p.habitsDone + (p.tasksTotal - p.tasksDone)
-  const status = p.rate === null ? t.today.nothingPlanned : left === 0 ? t.today.allDone : t.today.left(p.habitsTotal - p.habitsDone, p.tasksTotal - p.tasksDone)
+  const dayHabits = habitsOn({ habits, logs, settings }, date)
+  const dayTasks = sortTasks(tasksOn(tasks, date), settings.taskView.sort)
+  const dayReminders = remindersOn(reminders, date).filter(reminder => reminder.enabled)
+  const habitsDone = dayHabits.filter(habit => doneOn(habit, logs, date)).length
+  const tasksDone = dayTasks.filter(task => task.done).length
+  const remainingHabits = dayHabits.length - habitsDone
+  const remainingTasks = dayTasks.length - tasksDone
+  const total = dayHabits.length + dayTasks.length
+  const preview = (remainingTasks ? dayTasks.filter(task => !task.done) : dayTasks).slice(0, TASK_PREVIEW_LIMIT)
+  const overdue = isToday ? overdueTasks(tasks, today).length : 0
+  const status = !total ? t.today.nothingPlanned : remainingHabits || remainingTasks ? t.today.left(remainingHabits, remainingTasks) : t.today.allDone
 
   return (
     <main className="page today-page">
-      <header className="page-header">
-        <div className="page-header__bar">
-          {isToday ? (
-            <span className="page-header__eyebrow">{fmtDay(today, lang, 'full')}</span>
-          ) : (
-            <button type="button" className="link" onClick={() => setDate(today)}>{t.today.backToToday}</button>
-          )}
-          <div className="page-header__actions">
-            <IconButton label={t.search.title} icon={Search} onClick={() => navigate('search')} />
-            <button type="button" className="avatar-btn" aria-label={t.nav.profile} onClick={() => navigate('profile')}>
-              <Avatar size={32} />
-            </button>
-          </div>
+      <header className="today-header">
+        <div>
+          <p className="today-header__date">{fmtDay(date, lang, 'full')}</p>
+          <h1 className="page-header__title">{isToday ? t.nav.today : t.today.plan}</h1>
         </div>
-        <h1 className="page-header__title">{isToday ? (name ? `${greeting}, ${name}` : greeting) : fmtDay(date, lang, 'full')}</h1>
-        <p className="page-header__status">{status}</p>
+        <div className="today-header__actions">
+          <IconButton label={t.search.title} icon={Search} onClick={() => navigate('search')} />
+          <button type="button" className="avatar-btn" aria-label={t.nav.profile} onClick={() => navigate('profile')}>
+            <Avatar size={32} />
+          </button>
+        </div>
       </header>
 
-      <div className="today-layout">
-        <div className="today-agenda">
-          <nav className="wstrip" aria-label={t.today.week}>
-            {weekKeys(date, weekStart).map((k) => (
-              <WeekDay key={k} date={k} selected={k === date} onSelect={() => setDate(k)} />
-            ))}
-          </nav>
+      <nav className="today-week" aria-label={t.today.week}>
+        {weekKeys(today, settings.weekStart).map(day => (
+          <button type="button" key={day} className={cx('today-week__day', day === today && 'is-today')}
+            aria-pressed={day === date} aria-label={fmtDay(day, lang, 'full')}
+            onClick={() => setPicked({ day: today, selected: day })}>
+            <span>{weekdayLabel(weekdayOf(day), lang, 'short')}</span>
+            <strong className="num">{Number(day.slice(8))}</strong>
+          </button>
+        ))}
+      </nav>
 
-          <section className="overview" aria-label={t.today.overview}>
-            <ProgressRing value={p.rate ?? 0} size={84} stroke={7}>
-              <span className="overview__pct num">{p.rate === null ? '—' : Math.round(p.rate * 100)}{p.rate !== null && <small>%</small>}</span>
-            </ProgressRing>
-            <div className="overview__stats">
-              <div className="overview__stat">
-                <span className="overview__label">{t.day.habits}</span>
-                <span className="overview__value num">{p.habitsDone}<i>/{p.habitsTotal}</i></span>
-                <ProgressBar value={p.habitsTotal ? p.habitsDone / p.habitsTotal : 0} />
-              </div>
-              <div className="overview__stat">
-                <span className="overview__label">{t.day.tasks}</span>
-                <span className="overview__value num">{p.tasksDone}<i>/{p.tasksTotal}</i></span>
-                <ProgressBar value={p.tasksTotal ? p.tasksDone / p.tasksTotal : 0} />
-              </div>
-            </div>
-          </section>
+      <section className="today-progress" aria-label={t.today.overview}>
+        <p>{status}</p>
+        {total > 0 && (
+          <div className="today-progress__metric" role="progressbar" aria-label={t.today.overview}
+            aria-valuenow={habitsDone + tasksDone} aria-valuemax={total} aria-valuetext={t.today.progress(habitsDone + tasksDone, total)}>
+            <ProgressBar value={(habitsDone + tasksDone) / total} />
+            <strong className="num">{habitsDone + tasksDone}/{total}</strong>
+          </div>
+        )}
+      </section>
 
-          <DayAgenda date={date} />
-        </div>
-        <TodayModes />
-      </div>
+      <section className="section today-section">
+        <SectionHead title={t.day.habits} count={dayHabits.length ? `${habitsDone}/${dayHabits.length}` : undefined}>
+          <IconButton label={t.day.addHabit} icon={Plus} size={18} onClick={() => openSheet({ type: 'create', kind: 'habit' })} />
+        </SectionHead>
+        {dayHabits.length ? (
+          <div className="group">{dayHabits.map(habit => <HabitRow key={habit.id} habit={habit} date={date} />)}</div>
+        ) : <p className="today-section__empty">{t.day.noHabitsToday}</p>}
+      </section>
+
+      <section className="section today-section">
+        <SectionHead title={t.day.tasks} count={dayTasks.length ? `${tasksDone}/${dayTasks.length}` : undefined}>
+          <IconButton label={t.task.create} icon={Plus} size={18} onClick={() => openSheet({ type: 'create', kind: 'task', date })} />
+        </SectionHead>
+        {preview.length ? <div className="group">{preview.map(task => <TaskRow key={task.id} task={task} />)}</div>
+          : <p className="today-section__empty">{t.today.noTasks}</p>}
+        <a className="today-tasks-link" href="#/tasks">
+          <span>{t.today.allTasks}</span>
+          {overdue > 0 && <span className="today-tasks-link__overdue">{t.day.overdue(overdue)}</span>}
+          <ChevronRight size={16} aria-hidden />
+        </a>
+      </section>
+
+      {dayReminders.length > 0 && (
+        <section className="section today-section">
+          <SectionHead title={t.day.reminders} />
+          <div className="group">{dayReminders.map(reminder => (
+            <button type="button" className="item item--reminder" key={reminder.id}
+              onClick={() => openSheet({ type: 'reminder', id: reminder.id })}>
+              <span className="item__time num">{fmtTime(reminder.time, settings.timeFormat)}</span>
+              <span className="item__text"><span className="item__title">{reminder.title}</span></span>
+              <Bell size={15} strokeWidth={1.75} className="item__trail" aria-hidden />
+            </button>
+          ))}</div>
+        </section>
+      )}
     </main>
   )
 }

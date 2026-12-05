@@ -1,15 +1,12 @@
 import { getData } from '../store/store'
+import type { Lang } from '../store/types'
 import { toast } from '../store/ui'
-import { timeToMinutes, todayKey } from './dates'
-import { fmtTime } from './format'
+import { addDays, toKey } from './dates'
 import { getT } from './i18n'
 import { isNative, nativePermission, nativeTestNotification, type Permission } from './native'
-import { doneOn, isDueOn } from './schedule'
-import { reminderOccursOn } from './select'
+import { dueReminders, occurrenceKey } from './reminder-plan'
 
 const FIRED_KEY = 'dayflow:fired'
-/** A reminder still fires if the app is opened up to this many minutes late. */
-const GRACE_MIN = 15
 
 export const notificationsSupported = (): boolean => typeof window !== 'undefined' && 'Notification' in window
 
@@ -29,101 +26,122 @@ export async function requestPermission(): Promise<Permission> {
   }
 }
 
-async function show(title: string, body: string, tag: string) {
-  if (permissionState() !== 'granted') return
+async function show(title: string, body: string, tag: string): Promise<boolean> {
+  if (permissionState() !== 'granted') return false
   const options: NotificationOptions = { body, tag, icon: './icon-192.png', badge: './icon-192.png' }
   try {
-    // Mobile browsers only allow notifications through a service worker.
-    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
-    if (reg) await reg.showNotification(title, options)
-    else new Notification(title, options)
+    // Mobile browsers need a service worker with an active registration.
+    const registration = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined
+    if (registration?.active) {
+      await registration.showNotification(title, options)
+      return true
+    }
   } catch {
-    /* Delivery is best-effort; the in-app toast still appears. */
+    // Try the in-page API on browsers that provide it.
+  }
+  try {
+    new Notification(title, options)
+    return true
+  } catch {
+    return false
   }
 }
 
-interface Due {
-  key: string
-  title: string
-  body: string
-}
-
-/** Everything whose time has come in the last few minutes. Uses the device's local time zone. */
-export function collectDue(now = new Date()): Due[] {
-  const data = getData()
-  const n = data.settings.notifications
-  if (!n.enabled) return []
-  const t = getT()
-  const today = todayKey()
-  const minutes = now.getHours() * 60 + now.getMinutes()
-  const isNow = (time: string) => {
-    const d = minutes - timeToMinutes(time)
-    return d >= 0 && d < GRACE_MIN
-  }
-  const at = (time: string) => fmtTime(time, data.settings.timeFormat)
-  const out: Due[] = []
-
-  if (n.habits)
-    for (const h of data.habits)
-      if (h.reminderTime && isNow(h.reminderTime) && isDueOn(h, data.logs, today, data.settings.weekStart) && !doneOn(h, data.logs, today))
-        out.push({ key: `h|${h.id}|${h.reminderTime}`, title: h.name, body: t.notify.habit(at(h.reminderTime)) })
-
-  if (n.tasks)
-    for (const task of data.tasks)
-      if (task.remind && task.time && task.date === today && !task.done && !task.archivedAt && isNow(task.time))
-        out.push({ key: `t|${task.id}|${task.time}`, title: task.title, body: t.notify.task(at(task.time)) })
-
-  if (n.reminders)
-    for (const r of data.reminders)
-      if (r.enabled && reminderOccursOn(r, today) && isNow(r.time))
-        out.push({ key: `r|${r.id}|${r.time}`, title: r.title, body: t.notify.reminder(at(r.time)) })
-
-  return out
+/** Everything whose time has come during the grace period. */
+export function collectDue(now = new Date()) {
+  return dueReminders(getData(), getT().notify, now)
 }
 
 function readFired(today: string): Set<string> {
   try {
     const raw = JSON.parse(localStorage.getItem(FIRED_KEY) ?? '{}')
-    return raw.date === today && Array.isArray(raw.keys) ? new Set<string>(raw.keys) : new Set()
+    if (!Array.isArray(raw.keys)) return new Set()
+    const keys = raw.keys.filter((key: unknown): key is string => typeof key === 'string')
+    const yesterday = addDays(today, -1)
+    if (raw.date === today || raw.date === yesterday) {
+      // Earlier builds stored today's date separately.
+      return new Set(keys.map((key: string) => `${raw.date}|${key}`))
+    }
+    return new Set(keys.filter((key: string) => key.startsWith(`${today}|`) || key.startsWith(`${yesterday}|`)))
   } catch {
     return new Set()
   }
 }
 
+const inFlight = new Set<string>()
+
 function tick() {
-  const due = collectDue()
-  if (!due.length) return
-  const today = todayKey()
-  const fired = readFired(today)
-  for (const d of due) {
-    if (fired.has(d.key)) continue
-    fired.add(d.key)
-    void show(d.title, d.body, d.key)
-    if (document.visibilityState === 'visible') toast(`${d.title} · ${d.body}`)
-  }
-  try {
-    localStorage.setItem(FIRED_KEY, JSON.stringify({ date: today, keys: [...fired] }))
-  } catch {
-    /* Storage full: reminders may repeat, which is better than being lost. */
+  const now = new Date()
+  const day = toKey(now)
+  for (const reminder of collectDue(now)) {
+    const key = occurrenceKey(reminder)
+    if (inFlight.has(key) || readFired(day).has(key)) continue
+    const visible = document.visibilityState === 'visible'
+    if (!visible && permissionState() !== 'granted') continue
+    if (visible) toast(`${reminder.title} · ${reminder.body}`)
+
+    inFlight.add(key)
+    void show(reminder.title, reminder.body, key).then(delivered => {
+      if (!visible && !delivered) return
+      const fired = readFired(day)
+      fired.add(key)
+      try {
+        localStorage.setItem(FIRED_KEY, JSON.stringify({ keys: [...fired] }))
+      } catch {
+        // With storage unavailable a reminder may repeat rather than be lost.
+      }
+    }).finally(() => inFlight.delete(key))
   }
 }
 
-/** Checks for due reminders while the app is open. Returns a stop function. */
+/** Checks for due reminders while the browser is running the page. */
 export function startReminderLoop(): () => void {
-  // The app shell schedules real system notifications instead (see native.ts).
   if (isNative) return () => {}
   tick()
   const id = setInterval(tick, 20_000)
   const onVisible = () => document.visibilityState === 'visible' && tick()
   document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('pageshow', tick)
   return () => {
     clearInterval(id)
     document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('pageshow', tick)
   }
 }
 
-export const sendTestNotification = () => {
-  if (isNative) return void nativeTestNotification().catch(() => {})
-  const t = getT()
-  void show('Dayflow', t.notify.test, 'test')
+export const sendTestNotification = async (): Promise<boolean> => {
+  if (!isNative) return show('Dayflow', getT().notify.test, 'test')
+  try {
+    await nativeTestNotification()
+    return true
+  } catch {
+    return false
+  }
 }
+
+const deliveryCopy = {
+  ru: {
+    allow: 'Разрешить системные уведомления',
+    allowHint: 'Если разрешение уже отклонено, его можно включить в системных настройках уведомлений Dayflow.',
+    exact: 'Точное время',
+    exactOn: 'Android разрешил точные напоминания.',
+    exactOff: 'Android может отложить уведомление. Можно разрешить точные напоминания в настройках.',
+    nativeNote: 'Android доставляет запланированные напоминания в фоне. Dayflow обновляет расписание на ближайшие две недели при открытии и изменении планов.',
+    browserNote: 'В браузере напоминания проверяются, пока вкладка работает. Закрытая вкладка и приостановка браузера могут остановить проверку.',
+    testFailed: 'Пробное уведомление не отправилось. Проверь разрешения и настройку уведомлений Dayflow.',
+    settingsFailed: 'Не удалось открыть настройки точного времени.',
+  },
+  en: {
+    allow: 'Allow system notifications',
+    allowHint: 'If permission was already denied, you can enable notifications in the system settings for Dayflow.',
+    exact: 'Precise timing',
+    exactOn: 'Android allows precisely timed reminders.',
+    exactOff: 'Android may delay delivery. You can allow precisely timed reminders in settings.',
+    nativeNote: 'Android delivers scheduled reminders in the background. Dayflow refreshes the next two weeks when opened or when plans change.',
+    browserNote: 'Reminders are checked while the browser runs this tab. Closing it or suspending the browser can stop these checks.',
+    testFailed: 'The test notification could not be sent. Check Dayflow’s notification permissions and settings.',
+    settingsFailed: 'Precise timing settings could not be opened.',
+  },
+} as const
+
+export const notificationDeliveryCopy = (lang: Lang) => deliveryCopy[lang]

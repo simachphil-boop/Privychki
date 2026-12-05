@@ -1,3 +1,4 @@
+import { readCharacter } from '../features/avatar/design'
 import { restoreRewards } from '../features/room/rewards'
 import { defaultSettings, emptyData } from '../store/store'
 import {
@@ -55,6 +56,7 @@ function habit(v: unknown): Habit | null {
     checklist: arr(v.checklist).flatMap((i) => (isObj(i) && str(i.id) && str(i.title) ? [{ id: str(i.id), title: str(i.title) }] : [])),
     schedule: schedule(v.schedule),
     reminderTime: isValidTime(v.reminderTime) ? v.reminderTime : null,
+    ...(v.showInWidget === true ? { showInWidget: true } : {}),
     startDate: isValidKey(v.startDate) ? v.startDate : todayKey(),
     goalCount: typeof v.goalCount === 'number' ? int(v.goalCount, 30, 1, 9999) : null,
     archivedAt: isoOrNull(v.archivedAt),
@@ -161,6 +163,7 @@ export function parseImport(text: string): AppData {
     goals: goals.map((g) => ({ ...g, habitIds: g.habitIds.filter((id) => ids.has(id)) })),
     settings: {
       name: str(s.name).slice(0, 40),
+      character: readCharacter(s.character),
       avatar: typeof s.avatar === 'string' && s.avatar.startsWith('data:image/') ? s.avatar : null,
       theme: oneOf(s.theme, ['system', 'light', 'dark'] as const, d.theme),
       lang: oneOf(s.lang, ['ru', 'en'] as const, d.lang),

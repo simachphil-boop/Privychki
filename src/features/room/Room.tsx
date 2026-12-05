@@ -1,13 +1,15 @@
-import { ArrowUpRight, Check, House, Sparkles, Timer } from 'lucide-react'
+import { CharacterArt } from '../avatar/CharacterArt'
+import { Check, Sparkles } from 'lucide-react'
 import { useRef, useState, type CSSProperties } from 'react'
 import { useLang, useT } from '../../lib/i18n'
 import { navigate } from '../../lib/router'
 import { useStore } from '../../store/store'
 import { useUi } from '../../store/ui'
-import { Button, cx } from '../../ui/kit'
+import { Button } from '../../ui/kit'
 import { FOCUS_REWARD, HABIT_REWARD, REWARD_CATALOG, rewardBalance } from './catalog'
 import { ROOM_LAYERS } from './design'
 import { RoomEditor } from './RoomEditor'
+import { roomPlacement } from './placement'
 import roomPicture from './room.webp'
 import studioPicture from './studio.webp'
 import './room.css'
@@ -18,44 +20,41 @@ const picture = (theme: string) => theme === 'studio'
 const filters = ['all', 'theme', 'palette', 'decor', 'avatar'] as const
 type Filter = (typeof filters)[number]
 
-function RoomScene({ compact = false, preview }: { compact?: boolean; preview?: string }) {
+function anchorStyle(position?: readonly [number, number]): CSSProperties {
+  return position ? { '--anchor-x': position[0] + '%', '--anchor-y': position[1] + '%' } as CSSProperties : {}
+}
+
+function RoomScene({ preview }: { preview?: string }) {
   const t = useT().room
   const lang = useLang()
   const equipped = useStore((s) => s.rewards.equipped)
   const colors = useStore((s) => s.rewards.roomColors)
-  const decorations = REWARD_CATALOG.flatMap((item) =>
-    item.position && equipped[item.slot] === item.id ? [{ item, position: item.position }] : [])
   const theme = preview ?? equipped.theme ?? ''
+  const placement = roomPlacement(theme)
+  const decorations = REWARD_CATALOG.flatMap((item) => {
+    const position = placement.decor(item.slot)
+    return position && equipped[item.slot] === item.id ? [{ item, position }] : []
+  })
+  const character = useStore(s => s.settings.character)
   const mascot = REWARD_CATALOG.find((item) => item.id === equipped.avatar)
   return (
-    <figure className={cx('room-scene', compact && 'room-scene--compact')} data-room-theme={theme} data-room-palette={equipped.palette}>
-      <img src={picture(theme)} alt={t.scene} width="1200" height="800" />
-      {ROOM_LAYERS.map(layer => colors[layer] && (
-        <span key={layer} className="room-layer" data-layer={layer} aria-hidden style={{ '--layer-color': colors[layer] } as CSSProperties} />
+    <figure className="room-scene" data-room-theme={theme} data-room-palette={equipped.palette}>
+      <img className="room-scene__art" src={picture(theme)} alt={t.scene} width="1200" height="800" />
+      {equipped.palette && <span className="room-scene__palette" aria-hidden />}
+      {ROOM_LAYERS.map(layer => colors[layer] && !(layer === 'textile' && equipped.rug) && (
+        <span key={layer} className="room-layer" data-layer={layer} aria-hidden
+          style={{ ...anchorStyle(placement.layer(layer, equipped)), '--layer-color': colors[layer] } as CSSProperties} />
       ))}
       {decorations.map(({ item, position }) => (
-        <span key={item.id} className="room-scene__decoration" data-decor={item.slot} data-item={item.id} style={{ left: position[0] + '%', top: position[1] + '%' }} role="img" aria-label={item.name[lang]}>{item.slot !== 'rug' && item.icon}</span>
+        <span key={item.id} className="room-scene__decoration" data-decor={item.slot} data-item={item.id} role="img" aria-label={item.name[lang]}
+          style={{ ...anchorStyle(position), '--layer-color': item.slot === 'rug' ? colors.textile : undefined } as CSSProperties}>
+          {item.slot !== 'rug' && item.icon}
+        </span>
       ))}
-      {mascot && <span className="room-scene__mascot" role="img" aria-label={mascot.name[lang]}>{mascot.icon}</span>}
+      {character ? <span className="room-scene__mascot" role="img" aria-label={lang === 'ru' ? 'Твой аватар' : 'Your avatar'} style={anchorStyle(placement.mascot)}>
+        <CharacterArt character={character} size={36} />
+      </span> : mascot && <span className="room-scene__mascot" style={anchorStyle(placement.mascot)} role="img" aria-label={mascot.name[lang]}>{mascot.icon}</span>}
     </figure>
-  )
-}
-
-export function TodayModes() {
-  const t = useT()
-  const balance = useStore((s) => rewardBalance(s.rewards))
-  return (
-    <aside className="today-modes" aria-label={t.room.modes}>
-      <a className="today-room" href="#/room">
-        <RoomScene compact />
-        <span className="today-room__caption"><span><House size={16} aria-hidden />{t.room.title}</span><span className="room-coins"><Sparkles size={14} aria-hidden />{balance}</span></span>
-      </a>
-      <a className="today-focus" href="#/focus">
-        <span className="today-focus__icon"><Timer size={21} aria-hidden /></span>
-        <span><strong>{t.nav.focus}</strong><small>{t.room.focusHint}</small></span>
-        <ArrowUpRight size={17} aria-hidden />
-      </a>
-    </aside>
   )
 }
 

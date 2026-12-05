@@ -7,4 +7,12 @@
     <string name="focus_block_service">Dayflow distraction blocker</string>
     <string name="focus_block_description">During a focus timer, Dayflow returns you to the Home screen when you open a selected app. This service checks only the app identifier. Pause the timer in Dayflow or turn off this service here to stop blocking.</string>
     <string name="focus_block_notice">This app is paused. Open Dayflow to stop blocking.</string>
+    <string name="habit_widget_name">Dayflow Habits</string>
+    <string name="habit_widget_description">Your character reminds you about selected habits.</string>
+    <string name="habit_widget_due">Ready to check off</string>
+    <string name="habit_widget_due_more">Ready to check off · +%1$d</string>
+    <string name="habit_widget_done">Done for today</string>
+    <string name="habit_widget_rest">Nothing due today</string>
+    <string name="habit_widget_empty">Choose a habit in Dayflow</string>
+    <string name="habit_widget_refresh">Open Dayflow to refresh</string>
 </resources>

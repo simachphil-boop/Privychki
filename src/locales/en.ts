@@ -22,7 +22,7 @@ export const en: Dict = {
     tomorrow: 'Tomorrow',
     all: 'All',
   },
-  nav: { label: 'Sections', today: 'Today', habits: 'Habits', calendar: 'Calendar', stats: 'Stats', room: 'Room', focus: 'Focus', profile: 'Profile' },
+  nav: { label: 'Sections', today: 'Today', tasks: 'Tasks', more: 'More', habits: 'Habits', calendar: 'Calendar', stats: 'Stats', room: 'Room', focus: 'Focus', profile: 'Profile' },
 
   room: {
     title: 'My room', subtitle: 'Make this space yours with points from habits and focus.',
@@ -40,14 +40,17 @@ export const en: Dict = {
   colors: { clay: 'Clay', ochre: 'Ochre', olive: 'Olive', pine: 'Pine', teal: 'Teal', blue: 'Blue', plum: 'Plum', graphite: 'Graphite' },
   create: { title: 'Create', kinds: { task: 'Task', habit: 'Habit', reminder: 'Reminder', goal: 'Goal' } },
   today: {
-    greeting: { night: 'Good night', morning: 'Good morning', day: 'Good afternoon', evening: 'Good evening' },
+    plan: 'Day plan',
+    allTasks: 'All tasks',
+    noTasks: 'No tasks for this day.',
+    progress: (done, total) => `${done} of ${total} complete`,
     nothingPlanned: 'Nothing is planned for this day yet.',
     allDone: 'Everything planned is done.',
     left: (habits, tasks) => `Left: ${[habits > 0 && `${habits} ${s(habits, 'habit')}`, tasks > 0 && `${tasks} ${s(tasks, 'task')}`].filter(Boolean).join(' and ')}.`,
-    backToToday: '← Back to today',
     week: 'Days of the week',
     overview: 'Day progress',
   },
+  tasksPage: { overdue: 'Overdue', empty: 'No tasks yet.' },
   day: {
     habits: 'Habits',
     tasks: 'Tasks',
