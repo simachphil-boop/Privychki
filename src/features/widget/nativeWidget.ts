@@ -24,15 +24,18 @@ export function syncHabitWidget(): Promise<void> {
     const data = getData()
     const { character } = data.settings
     if (character !== lastCharacter) {
-      lastCharacter = character
       images = {}
       if (character) {
         try {
-          images = { calm: avatarPng(character, 'calm'), due: avatarPng(character, 'due'), done: avatarPng(character, 'done') }
+          const [calm, due, done] = await Promise.all([
+            avatarPng(character, 'calm'), avatarPng(character, 'due'), avatarPng(character, 'done'),
+          ])
+          images = { calm, due, done }
+          lastCharacter = character
         } catch {
           // The Android receiver can draw a built-in illustration when canvas is unavailable.
         }
-      }
+      } else lastCharacter = undefined
     }
     const plan = planWidget(data)
     const snapshot = JSON.stringify({ ...plan, images: plan.hasHabits ? images : {} })

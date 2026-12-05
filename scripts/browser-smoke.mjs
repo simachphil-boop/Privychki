@@ -12,7 +12,7 @@ let browser
 try {
   const { port } = server.httpServer.address()
   const origin = `http://127.0.0.1:${port}/`
-  browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
+  browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const page = await browser.newPage({ locale: 'en-US', viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(10_000)
   const errors = []
@@ -41,7 +41,8 @@ try {
   await page.locator('.character-editor summary').click()
   await page.getByLabel('Character', { exact: true }).selectOption('owl')
   await page.getByLabel('Style', { exact: true }).selectOption('pixel')
-  const portrait = page.locator('.character-editor__preview canvas')
+  const portrait = page.locator('.character-editor__preview canvas[data-portrait=live]')
+  await portrait.waitFor()
   const ordinary = await portrait.evaluate(canvas => canvas.toDataURL())
   await page.getByRole('button', { name: 'Reminder', exact: true }).click()
   await page.waitForFunction(before => document.querySelector('.character-editor__preview canvas').toDataURL() !== before, ordinary)

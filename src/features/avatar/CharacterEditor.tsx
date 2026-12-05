@@ -8,11 +8,11 @@ import './character.css'
 
 const dictionaries = {
   ru: {
-    title: 'Мультяшный аватар', hint: 'Этот персонаж появится в профиле и на виджете привычки.',
+    title: '3D-аватар', hint: 'Этот персонаж появится в профиле и на виджете привычки.',
     name: ['Персонаж', 'Стиль', 'Глаза', 'Отметины', 'Одежда', 'Аксессуар'],
     options: [
       ['Кот', 'Лиса', 'Кролик', 'Медведь', 'Сова', 'Лягушка'],
-      ['Иллюстрация', 'Стикер', 'Пиксель', 'Рисунок'],
+      ['Мягкая игрушка', 'Эмаль', 'Сатин', 'Матовая керамика'],
       ['Круглые', 'С бликом', 'Сонные', 'Подмигивание'],
       ['Без отметин', 'Веснушки', 'Румянец', 'Маска'],
       ['Без одежды', 'Свитер', 'Шарф', 'Комбинезон', 'Худи'],
@@ -24,11 +24,11 @@ const dictionaries = {
     save: 'Сохранить аватар', remove: 'Убрать аватар', random: 'Случайный', saved: 'Аватар сохранён', removed: 'Аватар убран',
   },
   en: {
-    title: 'Cartoon avatar', hint: 'Your character appears on your profile and habit widget.',
+    title: '3D avatar', hint: 'Your character appears on your profile and habit widget.',
     name: ['Character', 'Style', 'Eyes', 'Markings', 'Clothing', 'Accessory'],
     options: [
       ['Cat', 'Fox', 'Rabbit', 'Bear', 'Owl', 'Frog'],
-      ['Storybook', 'Sticker', 'Pixel', 'Sketch'],
+      ['Soft toy', 'Enamel', 'Satin', 'Matte ceramic'],
       ['Round', 'Bright', 'Sleepy', 'Wink'],
       ['None', 'Freckles', 'Blush', 'Mask'],
       ['None', 'Sweater', 'Scarf', 'Overalls', 'Hoodie'],
@@ -50,6 +50,7 @@ export function CharacterEditor() {
   const character = useStore(s => s.settings.character)
   const updateSettings = useStore(s => s.updateSettings)
   const [draft, setDraft] = useState(character ?? defaultCharacter)
+  const [open, setOpen] = useState(false)
   const [mood, setMood] = useState<Mood>('calm')
   const [feedback, setFeedback] = useState('')
   const change = (patch: Partial<Character>) => {
@@ -58,9 +59,9 @@ export function CharacterEditor() {
   }
 
   return (
-    <details className="character-editor">
+    <details className="character-editor" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary><Pencil size={17} aria-hidden />{t.title}<ChevronDown size={16} aria-hidden /></summary>
-      <div className="character-editor__body">
+      {open && <div className="character-editor__body">
         <div className="character-editor__preview">
           <CharacterArt character={draft} mood={mood} size={146} />
           <div className="character-editor__moods" role="group" aria-label={t.title}>
@@ -109,7 +110,7 @@ export function CharacterEditor() {
             <span className="character-editor__feedback" role="status">{feedback}</span>
           </div>
         </div>
-      </div>
+      </div>}
     </details>
   )
 }
