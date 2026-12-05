@@ -58,13 +58,7 @@ export function CharacterEditor() {
   }
 
   return (
-    <details className="character-editor" onToggle={event => {
-      if (event.currentTarget.open) {
-        setDraft(character ?? defaultCharacter)
-        setMood('calm')
-        setFeedback('')
-      }
-    }}>
+    <details className="character-editor">
       <summary><Pencil size={17} aria-hidden />{t.title}<ChevronDown size={16} aria-hidden /></summary>
       <div className="character-editor__body">
         <div className="character-editor__preview">
