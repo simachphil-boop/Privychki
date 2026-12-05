@@ -1,3 +1,5 @@
+import { CharacterArt } from '../features/avatar/CharacterArt'
+import { REWARD_CATALOG } from '../features/room/catalog'
 import { ChevronLeft, Minus, Plus, type LucideIcon } from 'lucide-react'
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
 import { goBack } from '../lib/router'
@@ -215,6 +217,9 @@ export function PageHeader({ title, eyebrow, back, backLabel, actions }: { title
 export function Avatar({ size = 36 }: { size?: number }) {
   const name = useStore((s) => s.settings.name)
   const avatar = useStore((s) => s.settings.avatar)
+  const character = useStore((s) => s.settings.character)
+  const equippedAvatar = useStore((s) => s.rewards.equipped.avatar)
+  const mascot = REWARD_CATALOG.find((item) => item.id === equippedAvatar)
   const initials = name
     .trim()
     .split(/\s+/)
@@ -223,7 +228,7 @@ export function Avatar({ size = 36 }: { size?: number }) {
     .join('')
   return (
     <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38 }}>
-      {avatar ? <img src={avatar} alt="" /> : initials || '·'}
+      {character ? <CharacterArt character={character} size={size} /> : mascot ? <span aria-hidden style={{ fontSize: size * 0.58 }}>{mascot.icon}</span> : avatar ? <img src={avatar} alt="" /> : initials || '·'}
     </span>
   )
 }

@@ -1,0 +1,106 @@
+.page.today-page {
+  max-width: 700px;
+  padding-bottom: calc(var(--nav-h) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom)) + var(--s6));
+}
+
+.today-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+}
+
+.today-header .page-header__title {
+  margin: 0;
+  font-size: clamp(29px, 5vw, 36px);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+.today-header__date {
+  margin: 0 0 4px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.today-header__date::first-letter { text-transform: uppercase; }
+.today-header__actions { display: flex; align-items: center; gap: 4px; }
+
+.today-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  padding: 4px;
+  background: var(--surface);
+}
+
+.today-week__day {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-height: 44px;
+  border-radius: var(--r-md);
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 13px;
+}
+
+.today-week__day strong { color: var(--text); font-size: 15px; line-height: 19px; }
+.today-week__day.is-today strong { color: var(--accent); }
+.today-week__day:hover { background: var(--fill); }
+.today-week__day[aria-pressed='true'] { background: var(--accent-soft); }
+.today-week__day[aria-pressed='true'] strong { color: var(--accent); }
+
+.today-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: 9px 2px 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.today-progress p { margin: 0; }
+.today-progress__metric { display: flex; align-items: center; gap: 6px; flex: none; }
+.today-progress__metric > :first-child { width: clamp(26px, 10vw, 66px); }
+.today-progress__metric strong { color: var(--accent); }
+
+.today-section.section { margin-top: var(--s4); }
+.today-section .section-head { margin-bottom: 5px; }
+.today-section__empty {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+  padding: 9px 11px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.today-tasks-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 38px;
+  padding: 0 2px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.today-tasks-link:hover { text-decoration: underline; }
+.today-tasks-link__overdue { color: var(--danger); font-size: 11px; margin-left: var(--s1); }
+.tasks-page__empty { margin-top: var(--s3); }
+
+@media (min-width: 900px) {
+  .page.today-page { padding-top: 40px; }
+}

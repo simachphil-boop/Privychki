@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="dayflow_widget_calm_text">#33443F</color>
+    <color name="dayflow_widget_due_text">#583321</color>
+    <color name="dayflow_widget_done_text">#244538</color>
+</resources>

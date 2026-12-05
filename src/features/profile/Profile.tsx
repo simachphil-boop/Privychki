@@ -1,15 +1,17 @@
+import { App as NativeApp } from '@capacitor/app'
 import { Archive, Bell, ChevronRight, Database, Download, FileSpreadsheet, History, Plus, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clearBackups, download, listBackups, logsToCsv, saveBackup, serialize } from '../../lib/backup'
 import { fmtDay, fmtTime } from '../../lib/format'
 import { useLang, useT } from '../../lib/i18n'
-import { isNative } from '../../lib/native'
-import { permissionState, queryPermission, requestPermission, sendTestNotification } from '../../lib/notifications'
+import { hasAndroidExactSettings, isNative, nativeExactPermission, requestNativeExactPermission } from '../../lib/native'
+import { notificationDeliveryCopy, permissionState, queryPermission, requestPermission, sendTestNotification } from '../../lib/notifications'
 import { navigate } from '../../lib/router'
 import { getData, useStore, useToday } from '../../store/store'
 import type { Lang, ThemePref } from '../../store/types'
 import { toast, useUi } from '../../store/ui'
 import { Avatar, Button, PageHeader, Row, SectionHead, Segmented, Switch, cx } from '../../ui/kit'
+import { CharacterEditor } from '../avatar/CharacterEditor'
 import { importFromFile, pickFile, readAvatar } from './data'
 
 export function Profile() {
@@ -23,9 +25,25 @@ export function Profile() {
   const openSheet = useUi((s) => s.openSheet)
   const ask = useUi((s) => s.ask)
   const [backups, setBackups] = useState(listBackups)
+  const delivery = notificationDeliveryCopy(lang)
   const [permission, setPermission] = useState(permissionState)
+  const [exact, setExact] = useState<boolean>()
   useEffect(() => {
-    void queryPermission().then(setPermission)
+    let alive = true
+    const refresh = () => {
+      void queryPermission().then(value => { if (alive) setPermission(value) })
+      void nativeExactPermission().then(value => { if (alive) setExact(value) })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', refresh)
+    const nativeResume = isNative ? NativeApp.addListener('resume', refresh) : undefined
+    return () => {
+      alive = false
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+      void nativeResume?.then(listener => listener.remove()).catch(() => {})
+    }
   }, [])
   const n = settings.notifications
   const setN = (patch: Partial<typeof n>) => updateSettings({ notifications: { ...n, ...patch } })
@@ -73,6 +91,8 @@ export function Profile() {
         </div>
       </div>
 
+      <CharacterEditor />
+
       <section className="section">
         <SectionHead title={t.profile.appearance} />
         <div className="group">
@@ -115,13 +135,27 @@ export function Profile() {
           <Row label={t.profile.notifyReminders}>
             <Switch checked={n.enabled && n.reminders} disabled={!n.enabled} onChange={(r) => setN({ reminders: r })} label={t.profile.notifyReminders} />
           </Row>
-          {n.enabled && permission === 'granted' && (
-            <Row label={t.profile.notifyTest} icon={Bell} onClick={sendTestNotification}>
+          {n.enabled && permission !== 'granted' && permission !== 'unsupported' && (
+            <Row label={delivery.allow} hint={delivery.allowHint} icon={Bell} onClick={() => void toggleNotifications(true)}>
               <ChevronRight size={16} aria-hidden />
             </Row>
           )}
+          {n.enabled && permission === 'granted' && (
+            <Row label={t.profile.notifyTest} icon={Bell} onClick={() => {
+              void sendTestNotification().then(ok => { if (!ok) toast(delivery.testFailed) })
+            }}>
+              <ChevronRight size={16} aria-hidden />
+            </Row>
+          )}
+          {n.enabled && permission === 'granted' && hasAndroidExactSettings && exact !== undefined && (
+            <Row label={delivery.exact} hint={exact ? delivery.exactOn : delivery.exactOff} onClick={exact ? undefined : () => {
+              void requestNativeExactPermission().then(() => nativeExactPermission()).then(setExact).catch(() => toast(delivery.settingsFailed))
+            }}>
+              {!exact && <ChevronRight size={16} aria-hidden />}
+            </Row>
+          )}
         </div>
-        <p className="note section-note">{isNative ? t.profile.notifyNoteNative : t.profile.notifyNote}</p>
+        <p className="note section-note">{isNative ? delivery.nativeNote : delivery.browserNote}</p>
       </section>
 
       <section className="section">

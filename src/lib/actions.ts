@@ -6,5 +6,11 @@ import { getT } from './i18n'
 export function withUndo(run: () => void, message: string) {
   const snapshot = getData()
   run()
-  toast(message, { label: getT().common.undo, run: () => useStore.getState().replaceData(snapshot) })
+  toast(message, {
+    label: getT().common.undo,
+    run: () => {
+      const current = useStore.getState()
+      current.replaceData({ ...snapshot, rewards: current.rewards })
+    },
+  })
 }

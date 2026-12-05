@@ -1,3 +1,6 @@
+import type { Character } from '../features/avatar/design'
+import type { RoomColors } from '../features/room/design'
+
 /** Calendar day in local time, formatted as YYYY-MM-DD. Sorts lexicographically. */
 export type DateKey = string
 /** Wall-clock time, formatted as HH:MM (24h). */
@@ -60,6 +63,8 @@ export interface Habit {
   checklist: ChecklistItem[]
   schedule: Schedule
   reminderTime: TimeStr | null
+  /** Include this habit in the Android home-screen reminder widget. */
+  showInWidget?: boolean
   startDate: DateKey
   /** Optional goal: number of completions the user is working towards. */
   goalCount: number | null
@@ -143,6 +148,7 @@ export interface Settings {
   name: string
   /** Data URL of a square, downscaled photo. */
   avatar: string | null
+  character?: Character
   theme: ThemePref
   lang: Lang
   /** 0 = Sunday, 1 = Monday. */
@@ -160,6 +166,18 @@ export interface Settings {
 
 export type Logs = Record<string, Record<DateKey, HabitLog>>
 
+export type RewardSlot = 'plant' | 'toy' | 'radio' | 'theme' | 'palette' | 'light' | 'rug' | 'wallArt' | 'avatar'
+
+export interface Rewards {
+  /** Permanent, single awards for an individual habit/day pair. */
+  habitClaims: Record<string, true>
+  /** Permanent, single awards for completed focus session IDs. */
+  focusClaims: Record<string, true | number>
+  owned: string[]
+  equipped: Partial<Record<RewardSlot, string>>
+  roomColors: RoomColors
+}
+
 /** Everything that is persisted and exported. */
 export interface AppData {
   habits: Habit[]
@@ -168,4 +186,5 @@ export interface AppData {
   reminders: Reminder[]
   goals: Goal[]
   settings: Settings
+  rewards: Rewards
 }

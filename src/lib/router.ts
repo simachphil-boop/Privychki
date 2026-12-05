@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type TabId = 'today' | 'habits' | 'calendar' | 'stats' | 'profile'
+export type TabId = 'today' | 'tasks' | 'habits' | 'calendar' | 'stats' | 'room' | 'focus' | 'profile'
 
 export type Route =
   | { name: TabId }
@@ -10,11 +10,17 @@ export type Route =
   | { name: 'archive' }
   | { name: 'search' }
 
-const TABS: TabId[] = ['today', 'habits', 'calendar', 'stats', 'profile']
+const TABS: TabId[] = ['today', 'tasks', 'habits', 'calendar', 'stats', 'room', 'focus', 'profile']
 
 export function parseRoute(hash: string): Route {
   const [a, b] = hash.replace(/^#\/?/, '').split('/')
-  if (a === 'habits' && b) return { name: 'habit', id: b }
+  if (a === 'habits' && b) {
+    try {
+      return { name: 'habit', id: decodeURIComponent(b) }
+    } catch {
+      return { name: 'habit', id: b }
+    }
+  }
   if (a === 'goals' && b) return { name: 'goal', id: b }
   if (a === 'goals' || a === 'archive' || a === 'search') return { name: a }
   return { name: (TABS as string[]).includes(a) ? (a as TabId) : 'today' }

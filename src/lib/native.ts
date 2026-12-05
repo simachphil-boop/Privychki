@@ -5,99 +5,93 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { Share } from '@capacitor/share'
 import { getData, useStore } from '../store/store'
 import { useUi } from '../store/ui'
-import { addDays, fromKey, todayKey } from './dates'
-import { fmtTime } from './format'
 import { getT } from './i18n'
-import { doneOn, isDueOn, isScheduledOn } from './schedule'
-import { reminderOccursOn } from './select'
+import { TEST_NOTIFICATION_ID, alarmToken, nativeReminderPlan } from './reminder-plan'
 
 /** True inside the Android/iOS app shell, false in a browser. */
 export const isNative = Capacitor.isNativePlatform()
-
-/** How far ahead system notifications are scheduled; refreshed on every launch and data change. */
-const HORIZON_DAYS = 14
-const MAX_SCHEDULED = 60
 
 export type Permission = 'granted' | 'denied' | 'default' | 'unsupported'
 
 export async function nativePermission(request: boolean): Promise<Permission> {
   try {
     const result = request ? await LocalNotifications.requestPermissions() : await LocalNotifications.checkPermissions()
-    return result.display === 'granted' ? 'granted' : result.display === 'denied' ? 'denied' : 'default'
+    if (result.display === 'granted') return (await LocalNotifications.areEnabled()).value ? 'granted' : 'denied'
+    return result.display === 'denied' ? 'denied' : 'default'
   } catch {
     return 'unsupported'
   }
 }
 
-interface Planned {
-  at: Date
-  title: string
-  body: string
+export const hasAndroidExactSettings = Capacitor.getPlatform() === 'android'
+
+export async function nativeExactPermission(): Promise<boolean | undefined> {
+  if (!hasAndroidExactSettings) return undefined
+  try {
+    return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted'
+  } catch {
+    return undefined
+  }
 }
 
-/** Every reminder that falls within the horizon, earliest first. */
-function plan(): Planned[] {
-  const data = getData()
-  const n = data.settings.notifications
-  if (!n.enabled) return []
-  const t = getT()
-  const today = todayKey()
-  const now = Date.now()
-  const out: Planned[] = []
-  const add = (day: string, time: string, title: string, body: string) => {
-    const at = fromKey(day)
-    const [h, m] = time.split(':').map(Number)
-    at.setHours(h, m, 0, 0)
-    if (at.getTime() > now) out.push({ at, title, body })
-  }
-  const label = (time: string) => fmtTime(time, data.settings.timeFormat)
-
-  for (let i = 0; i < HORIZON_DAYS; i++) {
-    const day = addDays(today, i)
-    if (n.habits)
-      for (const h of data.habits) {
-        if (!h.reminderTime || h.archivedAt) continue
-        // Today we know whether the habit is still open; later days follow the schedule.
-        const due = i === 0 ? isDueOn(h, data.logs, day, data.settings.weekStart) && !doneOn(h, data.logs, day) : isScheduledOn(h, day)
-        if (due) add(day, h.reminderTime, h.name, t.notify.habit(label(h.reminderTime)))
-      }
-    if (n.tasks)
-      for (const task of data.tasks)
-        if (task.remind && task.time && task.date === day && !task.done && !task.archivedAt)
-          add(day, task.time, task.title, t.notify.task(label(task.time)))
-    if (n.reminders)
-      for (const r of data.reminders)
-        if (r.enabled && reminderOccursOn(r, day)) add(day, r.time, r.title, t.notify.reminder(label(r.time)))
-  }
-  return out.sort((a, b) => a.at.getTime() - b.at.getTime()).slice(0, MAX_SCHEDULED)
+/** Open Android's special-access settings only from an explicit user action. */
+export async function requestNativeExactPermission() {
+  if (!hasAndroidExactSettings) return
+  await LocalNotifications.changeExactNotificationSetting()
+  await syncNativeSchedule()
 }
 
 let syncing = Promise.resolve()
 
-/** Replaces all scheduled system notifications with the current plan. */
-export function syncNativeSchedule(): Promise<void> {
-  if (!isNative) return Promise.resolve()
-  // Runs are chained so two quick changes cannot interleave cancel and schedule.
-  syncing = syncing
-    .then(async () => {
-      const pending = await LocalNotifications.getPending()
-      if (pending.notifications.length)
-        await LocalNotifications.cancel({ notifications: pending.notifications.map((x) => ({ id: x.id })) })
-      const items = plan()
-      if (!items.length || (await nativePermission(false)) !== 'granted') return
-      await LocalNotifications.schedule({
-        notifications: items.map((x, i) => ({ id: i + 1, title: x.title, body: x.body, schedule: { at: x.at, allowWhileIdle: true } })),
+async function reconcileNativeSchedule(rearm: boolean) {
+  const data = getData()
+  const now = new Date()
+  const pending = (await LocalNotifications.getPending()).notifications.filter(item => item.id !== TEST_NOTIFICATION_ID)
+  const byId = new Map(pending.map(item => [item.id, item]))
+  const allowed = data.settings.notifications.enabled && await nativePermission(false) === 'granted'
+  const exact = allowed && await nativeExactPermission() === true
+  const keep = new Set<number>()
+  const schedule = []
+
+  if (allowed) {
+    for (const { id, occurrence } of nativeReminderPlan(data, getT().notify, now)) {
+      const old = byId.get(id)
+      const token = alarmToken(occurrence, exact)
+      if (occurrence.at <= now) {
+        // Leave delayed inexact alarms alone. Do not recreate an alarm that has already fired.
+        if (old?.extra?.dayflowToken === alarmToken(occurrence, false) || old?.extra?.dayflowToken === alarmToken(occurrence, true)) {
+          keep.add(id)
+        }
+        continue
+      }
+      keep.add(id)
+      if (!rearm && old?.extra?.dayflowToken === token && old.title === occurrence.title && old.body === occurrence.body) continue
+      schedule.push({
+        id, title: occurrence.title, body: occurrence.body,
+        extra: { dayflowToken: token },
+        isExactNotification: exact,
+        schedule: { at: occurrence.at, allowWhileIdle: true },
       })
-    })
-    .catch(() => {
-      /* Scheduling is best-effort; the next change or launch retries. */
-    })
+    }
+  }
+  if (schedule.length) await LocalNotifications.schedule({ notifications: schedule })
+  const stale = pending.filter(item => !keep.has(item.id))
+  if (stale.length) await LocalNotifications.cancel({ notifications: stale.map(({ id }) => ({ id })) })
+}
+
+/** Synchronise only changed alarms. An unrelated edit must not interrupt delivery. */
+export function syncNativeSchedule(rearm = false): Promise<void> {
+  if (!isNative) return Promise.resolve()
+  syncing = syncing.then(() => reconcileNativeSchedule(rearm)).catch(() => {
+    // The next launch, foreground transition, or reminder edit retries the current plan.
+  })
   return syncing
 }
 
 export async function nativeTestNotification() {
+  if (await nativePermission(false) !== 'granted') throw new Error('Notifications disabled')
   await LocalNotifications.schedule({
-    notifications: [{ id: 9999, title: 'Dayflow', body: getT().notify.test, schedule: { at: new Date(Date.now() + 1500), allowWhileIdle: true } }],
+    notifications: [{ id: TEST_NOTIFICATION_ID, title: 'Dayflow', body: getT().notify.test, isExactNotification: false }],
   })
 }
 
@@ -116,15 +110,34 @@ export function setNativeBarStyle(theme: 'light' | 'dark') {
 /** Wires up the pieces that only exist in the app shell. Safe to call in a browser. */
 export function initNative() {
   if (!isNative) return
-  void syncNativeSchedule()
+  // A force-stop may remove Android alarms even when the plugin still has their records.
+  void syncNativeSchedule(true)
 
   let timer: ReturnType<typeof setTimeout> | undefined
-  useStore.subscribe(() => {
+  useStore.subscribe((state, previous) => {
+    if (
+      state.habits === previous.habits && state.logs === previous.logs &&
+      state.tasks === previous.tasks && state.reminders === previous.reminders &&
+      state.settings.notifications === previous.settings.notifications &&
+      state.settings.lang === previous.settings.lang &&
+      state.settings.timeFormat === previous.settings.timeFormat &&
+      state.settings.weekStart === previous.settings.weekStart
+    ) return
     clearTimeout(timer)
-    timer = setTimeout(() => void syncNativeSchedule(), 1500)
+    timer = setTimeout(() => {
+      timer = undefined
+      void syncNativeSchedule()
+    }, 350)
   })
 
-  // Coming back to the app moves the scheduling window forward.
+  // Apply edits before the app is suspended and move the planning window on resume.
+  void NativeApp.addListener('appStateChange', ({ isActive }) => {
+    if (!isActive && timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+      void syncNativeSchedule()
+    }
+  })
   void NativeApp.addListener('resume', () => void syncNativeSchedule())
 
   void NativeApp.addListener('backButton', ({ canGoBack }) => {

@@ -727,84 +727,6 @@
   border-radius: 50%;
 }
 
-.wstrip {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  margin: 0 -6px var(--s4);
-}
-
-.wday {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 0;
-  border-radius: var(--r-md);
-}
-
-.wday__name {
-  font-size: 11px;
-  line-height: 14px;
-  font-weight: 500;
-  color: var(--text-3);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.wday__num {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  font-size: 15px;
-  font-weight: 550;
-  transition:
-    background-color var(--fast) ease,
-    color var(--fast) ease;
-}
-
-.wday:hover .wday__num {
-  background: var(--fill);
-}
-
-.wday.is-today .wday__num {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.wday.is-selected .wday__num {
-  background: var(--text);
-  color: var(--bg);
-}
-
-.wday__bar {
-  width: 16px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--fill-2);
-  overflow: hidden;
-}
-
-.wday__bar span {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-  border-radius: 2px;
-  transform-origin: left;
-  transition: transform 420ms var(--ease);
-}
-
-.overview {
-  display: flex;
-  align-items: center;
-  gap: var(--s5);
-  padding: var(--s4) var(--s5) var(--s4) var(--s4);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-}
-
 .overview__pct {
   font-family: var(--font-display);
   font-size: 24px;
@@ -818,41 +740,6 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--text-2);
-}
-
-.overview__stats {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  flex: 1;
-  min-width: 0;
-}
-
-.overview__stat {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  row-gap: 6px;
-}
-
-.overview__stat .bar {
-  grid-column: 1 / -1;
-}
-
-.overview__label {
-  font-size: 13.5px;
-  color: var(--text-2);
-}
-
-.overview__value {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.overview__value i {
-  font-style: normal;
-  font-weight: 450;
-  color: var(--text-3);
 }
 
 /* ───────── Habits ───────── */
